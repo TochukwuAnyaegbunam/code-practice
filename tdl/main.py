@@ -74,13 +74,16 @@ from tdl.services.tasks.comments.exceptions import (
 )
 
 from tdl.services.tasks.attachments.exceptions import (
+    AttachmentConflictError,
+    AttachmentLimitError,
+    AttachmentNotFoundError,
+    AttachmentPermissionError,
     AttachmentServiceError,
+    AttachmentStorageError,
     AttachmentTooLargeError,
     InvalidAttachmentError,
     UnsupportedAttachmentTypeError,
-    AttachmentConflictError,
-    AttachmentLimitError,
-    AttachmentStorageError,)
+)
 
 @asynccontextmanager
 async def lifespan(tdlapp: FastAPI):
@@ -407,6 +410,8 @@ async def handle_comment_error(
     )
 
 #These are the attachment exception handlers
+@tdlapp.exception_handler(AttachmentNotFoundError)
+@tdlapp.exception_handler(AttachmentPermissionError)
 @tdlapp.exception_handler(AttachmentTooLargeError)
 @tdlapp.exception_handler(InvalidAttachmentError)
 @tdlapp.exception_handler(UnsupportedAttachmentTypeError)
@@ -418,6 +423,8 @@ async def handle_attachment_validation_error(
     exception: AttachmentServiceError,
 ):
     status_codes = {
+        AttachmentNotFoundError: 404,
+        AttachmentPermissionError: 403,
         AttachmentTooLargeError: 413,
         InvalidAttachmentError: 400,
         UnsupportedAttachmentTypeError: 415,

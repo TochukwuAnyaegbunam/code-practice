@@ -31,3 +31,11 @@ class AttachmentConflictError(AttachmentServiceError):
 
 class AttachmentStorageError(AttachmentServiceError):
     default_message = "Attachment storage is temporarily unavailable"
+
+
+class AttachmentNotFoundError(AttachmentServiceError):
+    default_message = "Attachment not found"
+
+
+class AttachmentPermissionError(AttachmentServiceError):
+    default_message = "You do not have permission to delete this attachment"

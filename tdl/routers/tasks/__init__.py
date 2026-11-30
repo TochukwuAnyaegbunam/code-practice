@@ -26,6 +26,7 @@ router.include_router(update_status_router)
 router.include_router(transfer_ownership_router)
 router.include_router(move_list_router)
 router.include_router(comments_router)
+router.include_router(attachments_router)
 
 
 

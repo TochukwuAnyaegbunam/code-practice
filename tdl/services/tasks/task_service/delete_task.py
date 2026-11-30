@@ -44,12 +44,14 @@ async def delete_task(
                 TaskComment.task_id == task_id,
             ),
         )
+
         await queue_attachment_cleanup(
             database,
             select(TaskAttachment.storage_key).where(
                 TaskAttachment.task_id == task_id,
             ),
         )
+        
         await execute_task_change(database, statement, conflict_on_failure=True)
         await cancel_task_reminders(database, task_id)
         await commit_changes(database)
