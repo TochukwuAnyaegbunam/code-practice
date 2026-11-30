@@ -1,0 +1,14 @@
+fastapi[standard]
+sqlalchemy[asyncio]
+pydantic-settings
+pwdlib[argon2]
+pyJWT
+email-validator
+alembic
+aiosqlite
+tzdata
+pillow
+python-multipart
+pypdf
+olefile
+defusedxml

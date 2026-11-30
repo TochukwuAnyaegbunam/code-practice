@@ -1,0 +1,1 @@
+COMMENT_MENTION_EVENT = "comment_mentioned"
