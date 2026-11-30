@@ -19,6 +19,28 @@
           "ignoreFailures": true
         }
       ]
+    },
+    {
+      "name": "Task API",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/To do list API/run_api.py",
+      "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/To do list API/.env",
+      "console": "integratedTerminal",
+      "subProcess": true
+    },
+    {
+      "name": "Task notification worker",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/To do list API/run_worker.py",
+      "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/To do list API/.env",
+      "console": "integratedTerminal",
+      "subProcess": true
     }
   ]
 }

@@ -5,9 +5,9 @@ from sqlalchemy import pool
 
 from alembic import context
 
-from tdl.config import settings
-from tdl.database import Base
-from tdl import models 
+from todo_api.config import settings
+from todo_api.database import Base
+from todo_api import models 
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
