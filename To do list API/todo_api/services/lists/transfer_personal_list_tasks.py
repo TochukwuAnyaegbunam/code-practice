@@ -8,6 +8,9 @@ from todo_api.services.notifications.task_event_service import (
     queue_task_change_notifications,
     snapshot_task,
 )
+from todo_api.services.tasks.labels.remove_out_of_scope_labels import (
+    remove_out_of_scope_labels,
+)
 
 async def transfer_personal_list_tasks(
     database: AsyncSession,
@@ -51,7 +54,14 @@ async def transfer_personal_list_tasks(
             raise ListConflictError()
 
         await database.refresh(task)
+
+        await remove_out_of_scope_labels(
+            database,
+            task,
+        )
+
         await sync_task_reminders(database, task)
+        
         await queue_task_change_notifications(
             database,
             task,

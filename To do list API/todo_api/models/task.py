@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import text
 from todo_api.enums.task_priority import TaskPriority
 
-from sqlalchemy import ForeignKey, Integer, String, Text,BigInteger,CheckConstraint
+from sqlalchemy import ForeignKey, Integer, String, Text,BigInteger,CheckConstraint,Index
 from sqlalchemy.orm import mapped_column
 
 from todo_api.database import Base
@@ -42,6 +42,12 @@ class Tasks(Base):
     )
 
     __table_args__ = (
+
+        CheckConstraint(
+            "parent_task_id IS NULL OR parent_task_id != id",
+            name="ck_tasks_parent_not_self",
+        ),
+
         CheckConstraint(
             "priority IN ('low', 'medium', 'high', 'urgent')",
             name="ck_tasks_priority",
@@ -61,7 +67,14 @@ class Tasks(Base):
         CheckConstraint(
             "Status IN('pending','in_progress','resolved','postponed')",
             name="ck_tasks_status",
-        )
+        ),
+        Index(
+            "ix_tasks_list_parent_position",
+            "list_id",
+            "parent_task_id",
+            "position",
+            "id",
+),
     )
 
     user_id=mapped_column(
@@ -142,3 +155,21 @@ class Tasks(Base):
         nullable=True,
         index=True,
     )
+
+    parent_task_id = mapped_column(
+        Integer,
+        ForeignKey(
+            "tasks.id",
+            name="fk_tasks_parent_task_id_tasks",
+            ondelete="CASCADE",
+        ),
+        nullable=True,
+        index=True,
+     )
+
+    position = mapped_column(
+    Integer,
+    default=0,
+    server_default="0",
+    nullable=False,
+)

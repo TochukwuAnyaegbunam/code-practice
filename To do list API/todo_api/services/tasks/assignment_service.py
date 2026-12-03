@@ -6,26 +6,22 @@ from todo_api.models.team_members import TeamMembers
 from todo_api.models.teams import Team
 from todo_api.models.user import User
 from todo_api.schemas.tasks.task_assignment import TaskAssignment
-from todo_api.services.lists.permissions import get_active_list
 from todo_api.services.notifications.reminder_service import sync_task_reminders
-from todo_api.services.notifications.task_event_service import queue_assignment_notification
+from todo_api.services.notifications.task_event_service import (
+    queue_assignment_notification,
+)
 from todo_api.services.tasks.eligible_assignee_query import eligible_assignee_query
 from todo_api.services.tasks.exceptions import (
     TaskAssigneeNotEligibleError,
     TaskAssignmentConflictError,
+    TaskHierarchyError,
 )
-from todo_api.services.tasks.list_helpers import (
-    task_list_filter,
-    validate_task_list_scope,
-)
-from todo_api.services.tasks.permissions import (
-    get_visible_task,
-    require_task_manager,
-    task_management_filter,
-    task_visibility_filter,
-)
+from todo_api.services.tasks.subtasks.lock_task_family import lock_task_family
 from todo_api.services.teams.exceptions import TeamNotFoundError
 from todo_api.services.transactions import commit_changes
+from todo_api.services.tasks.labels.remove_out_of_scope_labels import (
+    remove_out_of_scope_labels,
+)
 
 async def assign_task(
     database: AsyncSession,
@@ -33,155 +29,150 @@ async def assign_task(
     current_user: User,
     assignment: TaskAssignment,
 ) -> Tasks:
-    task = await get_visible_task(
-        database,
-        task_id,
-        current_user,
-    )
-
-    await require_task_manager(database, task_id, current_user)
-
-    if task.list_id is not None:
-        task_list = await get_active_list(
+    try:
+        family = await lock_task_family(
             database,
-            task.list_id,
+            task_id,
             current_user,
-            require_editing=True,
         )
+        task = family[0]
 
-        validate_task_list_scope(task, task_list)
+        if task.list_id is not None:
+            if (
+                assignment.team_id is not None
+                and assignment.team_id != task.team_id
+            ):
+                raise TaskAssignmentConflictError(
+                    "Assignment cannot change the team of a listed task."
+                )
 
-        if (
-            assignment.team_id is not None
-            and assignment.team_id != task_list.team_id
-        ):
-            raise TaskAssignmentConflictError(
-                "Assignment cannot change the team of a listed task."
+            target_team_id = task.team_id
+
+        elif task.team_id is not None:
+            if (
+                assignment.team_id is not None
+                and assignment.team_id != task.team_id
+            ):
+                raise TaskAssignmentConflictError(
+                    "This task already belongs to a different team."
+                )
+
+            target_team_id = task.team_id
+
+        else:
+            target_team_id = assignment.team_id
+
+        team_changed = target_team_id != task.team_id
+
+        if task.parent_task_id is not None and team_changed:
+            raise TaskHierarchyError(
+                "A subtask cannot change teams independently. "
+                "Assign its parent to the team first."
             )
 
-        target_team_id = task_list.team_id
-
-    elif task.team_id is not None:
-        if (
-            assignment.team_id is not None
-            and assignment.team_id != task.team_id
-        ):
-            raise TaskAssignmentConflictError(
-                "This task already belongs to a different team."
+        if target_team_id is not None:
+            team_id = await database.scalar(
+                select(Team.id).where(
+                    Team.id == target_team_id,
+                )
             )
 
-        target_team_id = task.team_id
-
-    else:
-        target_team_id = assignment.team_id
-
-    actor_is_member = None
-
-    if target_team_id is not None:
-        team = await database.get(Team, target_team_id)
-
-        if team is None:
-            raise TeamNotFoundError()
-
-        if not current_user.is_admin:
-            actor_is_member = select(TeamMembers.user_id).where(
-                TeamMembers.team_id == target_team_id,
-                TeamMembers.user_id == current_user.id,
-            ).exists()
-
-            if not await database.scalar(select(actor_is_member)):
+            if team_id is None:
                 raise TeamNotFoundError()
 
-    recipient = eligible_assignee_query(
-        assignment.assignee_id,
-        team_id=target_team_id,
-        list_id=task.list_id,
-        personal_owner_id=task.owner_id,
-    )
+            if not current_user.is_admin:
+                membership = await database.scalar(
+                    select(TeamMembers.user_id).where(
+                        TeamMembers.team_id == target_team_id,
+                        TeamMembers.user_id == current_user.id,
+                    )
+                )
 
-    if await database.scalar(recipient) is None:
-        raise TaskAssigneeNotEligibleError()
+                if membership is None:
+                    raise TeamNotFoundError()
 
-    if (
-        task.team_id == target_team_id
-        and task.user_id == assignment.assignee_id
-    ):
-        return task
+        affected_tasks = family if team_changed else [task]
 
-    old_assignee_id = task.user_id
-    old_team_id = task.team_id
-    old_list_id = task.list_id
-    old_version = task.schedule_version
-    actor_id = current_user.id
+        for member in affected_tasks:
+            assignee_id = (
+                assignment.assignee_id
+                if member.id == task.id
+                else member.user_id
+            )
 
-    previous_team = (
-        Tasks.team_id.is_(None)
-        if old_team_id is None
-        else Tasks.team_id == old_team_id
-    )
+            recipient = eligible_assignee_query(
+                assignee_id,
+                team_id=target_team_id,
+                list_id=member.list_id,
+                personal_owner_id=member.owner_id,
+            )
 
-    previous_list = (
-        Tasks.list_id.is_(None)
-        if old_list_id is None
-        else Tasks.list_id == old_list_id
-    )
+            if await database.scalar(recipient) is None:
+                raise TaskAssigneeNotEligibleError(
+                    f"The proposed assignee of task {member.id} "
+                    "cannot access its list or team."
+                )
 
-    statement = (
-        update(Tasks).where(
-            Tasks.id == task_id,
-            Tasks.user_id == old_assignee_id,
-            Tasks.schedule_version == old_version,
-            previous_team,
-            previous_list,
-            task_visibility_filter(current_user),
-            task_management_filter(current_user),
-            task_list_filter(
-                current_user,
-                active_only=True,
-                require_editing=True,
-            ),
-            recipient.exists(),
-        ).values(
-            team_id=target_team_id,
-            user_id=assignment.assignee_id,
-            schedule_version=Tasks.schedule_version + 1,
-        )
-    )
+        if (
+            not team_changed
+            and task.user_id == assignment.assignee_id
+        ):
+            await commit_changes(database)
+            return task
 
-    if actor_is_member is not None:
-        statement = statement.where(actor_is_member)
+        for member in affected_tasks:
+            old_assignee_id = member.user_id
+            old_team_id = member.team_id
 
-    try:
-        result = await database.execute(
-            statement,
-            execution_options={"synchronize_session": False},
-        )
+            assignee_id = (
+                assignment.assignee_id
+                if member.id == task.id
+                else member.user_id
+            )
 
-        if result.rowcount != 1:
-            raise TaskAssignmentConflictError()
+            result = await database.execute(
+                update(Tasks).where(
+                    Tasks.id == member.id,
+                    Tasks.schedule_version == member.schedule_version,
+                ).values(
+                    team_id=target_team_id,
+                    user_id=assignee_id,
+                    schedule_version=Tasks.schedule_version + 1,
+                ),
+                execution_options={"synchronize_session": False},
+            )
 
-        await database.refresh(task)
-        await sync_task_reminders(database, task)
+            if result.rowcount != 1:
+                raise TaskAssignmentConflictError()
 
-        changed_fields = []
+            await database.refresh(member)
 
-        if task.user_id != old_assignee_id:
-            changed_fields.append("user_id")
+            if member.team_id !=old_team_id:
+                await remove_out_of_scope_labels(
+                    database,
+                    member,
+                )
 
-        if task.team_id != old_team_id:
-            changed_fields.append("team_id")
+            await sync_task_reminders(database, member)
 
-        await queue_assignment_notification(
-            database,
-            task,
-            actor_id,
-            changed_fields,
-        )
+            changed_fields = []
+
+            if member.user_id != old_assignee_id:
+                changed_fields.append("user_id")
+
+            if member.team_id != old_team_id:
+                changed_fields.append("team_id")
+
+            await queue_assignment_notification(
+                database,
+                member,
+                current_user.id,
+                changed_fields,
+            )
 
         await commit_changes(database)
+        return task
 
-    except Exception:
+    except BaseException:
         await database.rollback()
         raise
-
-    return task

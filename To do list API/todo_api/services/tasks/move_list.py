@@ -11,21 +11,20 @@ from todo_api.services.notifications.task_event_service import (
     snapshot_task,
 )
 from todo_api.services.tasks.eligible_assignee_query import eligible_assignee_query
-from todo_api.services.tasks.exceptions import TaskAssignmentConflictError,TaskAssigneeNotEligibleError
+from todo_api.services.tasks.exceptions import (
+    TaskAssigneeNotEligibleError,
+    TaskAssignmentConflictError,
+    TaskHierarchyError,
+)
 from todo_api.services.tasks.list_helpers import (
     guard_active_list,
-    require_task_list_editable,
-    task_list_filter,
     validate_task_list_scope,
 )
-from todo_api.services.tasks.permissions import (
-    get_visible_task,
-    require_task_manager,
-    task_management_filter,
-    task_visibility_filter,
-)
+from todo_api.services.tasks.subtasks.lock_task_family import lock_task_family
 from todo_api.services.transactions import commit_changes
-
+from todo_api.services.tasks.ordering.get_next_task_position import (
+    get_next_task_position,
+)
 
 async def move_task_to_list(
     database: AsyncSession,
@@ -33,65 +32,97 @@ async def move_task_to_list(
     current_user: User,
     move_data: TaskMoveList,
 ) -> Tasks:
-    task = await get_visible_task(database, task_id, current_user)
-    await require_task_manager(database, task_id, current_user)
-    await require_task_list_editable(database, task, current_user)
-
-    target_list = None
-
-    if move_data.list_id is not None:
-        target_list = await get_active_list(database, move_data.list_id, current_user, require_editing=True)
-        validate_task_list_scope(task, target_list)
-
-    if task.list_id == move_data.list_id:
-        return task
-
-    before = snapshot_task(task)
-    actor_id = current_user.id
-    old_version = task.schedule_version
-
     try:
-        if target_list is not None:
-            await guard_active_list(database, target_list, current_user)
-
-        eligible_assignee = eligible_assignee_query(
-            task.user_id,
-            team_id=task.team_id,
-            list_id=move_data.list_id,
-            personal_owner_id=task.owner_id,
+        family = await lock_task_family(
+            database,
+            task_id,
+            current_user,
         )
+        task = family[0]
 
-        if await database.scalar(eligible_assignee) is None:
-            raise TaskAssigneeNotEligibleError(
-                "The current assignee cannot access the destination. "
-                "Reassign the task before moving it."
+        if task.list_id == move_data.list_id:
+            await commit_changes(database)
+            return task
+
+        if task.parent_task_id is not None:
+            raise TaskHierarchyError(
+                "Move the parent task to move this subtask."
             )
 
-        result = await database.execute(
-            update(Tasks).where(
-                Tasks.id == task_id,
-                Tasks.schedule_version == old_version,
-                eligible_assignee.exists(),
-                task_visibility_filter(current_user),
-                task_management_filter(current_user),
-                task_list_filter(current_user,active_only=True,require_editing=True),
-            ).values(
+        target_list = None
+
+        if move_data.list_id is not None:
+            target_list = await get_active_list(
+                database,
+                move_data.list_id,
+                current_user,
+                require_editing=True,
+            )
+
+            for member in family:
+                validate_task_list_scope(member, target_list)
+
+            await guard_active_list(
+                database,
+                target_list,
+                current_user,
+            )
+
+        for member in family:
+            eligible_assignee = eligible_assignee_query(
+                member.user_id,
+                team_id=member.team_id,
                 list_id=move_data.list_id,
-                schedule_version=Tasks.schedule_version + 1,
-            ),
-            execution_options={"synchronize_session": False},
-        )
+                personal_owner_id=member.owner_id,
+            )
 
-        if result.rowcount != 1:
-            raise TaskAssignmentConflictError()
+            if await database.scalar(eligible_assignee) is None:
+                raise TaskAssigneeNotEligibleError(
+                    f"The assignee of task {member.id} cannot access "
+                    "the destination. Reassign it before moving."
+                )
 
-        await database.refresh(task)
-        await sync_task_reminders(database, task)
-        await queue_task_change_notifications(database, task, actor_id, before)
+        destination_position = await get_next_task_position(
+            database,
+            list_id=move_data.list_id,
+)
+            
+        for member in family:
+            before = snapshot_task(member)
+
+            result = await database.execute(
+                update(Tasks).where(
+                    Tasks.id == member.id,
+                    Tasks.schedule_version == member.schedule_version,
+                ).values(
+                    list_id=move_data.list_id,
+                    position=(
+                        destination_position
+                        if member.id == task.id
+                        else member.position
+                    ),
+                    schedule_version=Tasks.schedule_version + 1,
+                ),
+                execution_options={"synchronize_session": False},
+            )
+
+            if result.rowcount != 1:
+                raise TaskAssignmentConflictError()
+
+            await database.refresh(member)
+
+            await sync_task_reminders(database, member)
+
+            await queue_task_change_notifications(
+                database,
+                member,
+                current_user.id,
+                before,
+            )
+
         await commit_changes(database)
+        return task
 
-    except Exception:
+    except BaseException:
         await database.rollback()
         raise
-
-    return task

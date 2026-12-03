@@ -12,6 +12,8 @@ from .task_comment import TaskComment
 from .comment_mention import CommentMention
 from .task_attachment import TaskAttachment
 from .attachment_cleanup import AttachmentCleanup
+from .label import Label
+from .task_label import TaskLabel
 
 __all__ = [
     "User",
@@ -27,5 +29,7 @@ __all__ = [
     "TaskComment",
     "CommentMention",
     "TaskAttachment",
-    "AttachmentCleanup"
+    "AttachmentCleanup",
+    "Label",
+    "TaskLabel",
 ]

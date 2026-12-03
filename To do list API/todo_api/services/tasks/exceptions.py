@@ -49,3 +49,14 @@ class TaskListScopeError(TaskServiceError):
 
 class TaskStatusTransitionError(TaskServiceError):
     default_message = "This task status transition is not allowed"
+
+class TaskHierarchyError(TaskServiceError):
+    default_message = "Only top-level tasks can have subtasks"
+
+class TaskOrderError(TaskServiceError):
+    default_message = "Invalid task ordering request"
+
+class TaskBulkSelectionError(TaskServiceError):
+    default_message = (
+        "A parent task and its subtask cannot be selected together"
+    )

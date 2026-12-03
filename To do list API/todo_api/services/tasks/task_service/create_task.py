@@ -9,6 +9,9 @@ from todo_api.services.lists.permissions import get_active_list
 from todo_api.services.tasks.list_helpers import guard_active_list, validate_task_list_scope
 from todo_api.services.tasks.eligible_assignee_query import eligible_assignee_query
 from todo_api.services.tasks.exceptions import TaskAssigneeNotEligibleError
+from todo_api.services.tasks.ordering.get_next_task_position import (
+    get_next_task_position,
+)
 
 from .get_schedule_values import get_schedule_values
 
@@ -68,6 +71,12 @@ async def create_task(
             raise TaskAssigneeNotEligibleError()
 
         database.add(task)
+
+        task.position = await get_next_task_position(
+            database,
+            list_id=task.list_id,
+)
+
         await database.flush()
         await sync_task_reminders(database, task)
         await commit_changes(database)

@@ -7,7 +7,6 @@ from todo_api.services.tasks.permissions import task_visibility_filter
 from todo_api.services.lists.permissions import get_visible_list
 from todo_api.services.tasks.list_helpers import task_list_filter
 
-
 async def list_tasks(
     database: AsyncSession,
     current_user: User,
@@ -17,7 +16,10 @@ async def list_tasks(
     if list_id is not None:
         await get_visible_list(database, list_id, current_user)
 
-    conditions = [task_visibility_filter(current_user)]
+    conditions = [
+        task_visibility_filter(current_user),
+        Tasks.parent_task_id.is_(None),
+    ]
 
     if list_id is not None:
         conditions.append(Tasks.list_id == list_id)
@@ -25,7 +27,16 @@ async def list_tasks(
     if not include_archived:
         conditions.append(task_list_filter(current_user, active_only=True))
 
-    result = await database.scalars(
-        select(Tasks).where(*conditions).order_by(Tasks.id)
-    )
+    statement = select(Tasks).where(*conditions)
+
+    if list_id is not None:
+        statement = statement.order_by(
+            Tasks.position,
+            Tasks.id,
+        )
+    else:
+        statement = statement.order_by(Tasks.id)
+
+    result = await database.scalars(statement)
+
     return list(result.all())

@@ -5,6 +5,9 @@ from .task_response import TaskResponse
 from .task_update import TaskUpdate
 from .task_assignment import TaskAssignment
 from .task_status_update import TaskStatusUpdate
+from .subtask_creation import SubtaskCreate
+from .subtask_list_response import SubtaskListResponse
+from .bulk import BulkMoveTasks, BulkResolveTasks
 
 __all__ = [
     "TaskMoveList",
@@ -13,5 +16,9 @@ __all__ = [
     "TaskResponse",
     "TaskUpdate",
     "TaskStatusUpdate",
-    "TaskAssignment"
+    "TaskAssignment",
+    "SubtaskCreate",
+    "SubtaskListResponse",
+    "BulkMoveTasks",
+    "BulkResolveTasks",
 ]

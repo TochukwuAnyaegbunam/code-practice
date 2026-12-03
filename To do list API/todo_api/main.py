@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 #import from project files
 from todo_api.database import async_engine
 from todo_api.config import settings
-from todo_api.routers import users,tasks,teams,notifications,lists
+from todo_api.routers import users,tasks,teams,notifications,lists,labels
 from todo_api.services.notifications.exceptions import NotificationNotFoundError
 from todo_api.services.tasks.exceptions import (
     TaskNotFoundError,
@@ -20,7 +20,10 @@ from todo_api.services.tasks.exceptions import (
     TaskOwnershipConflictError,
     TaskOwnershipTransferError,
     TaskListScopeError,
-    TaskStatusTransitionError
+    TaskStatusTransitionError,
+    TaskHierarchyError,
+    TaskOrderError,
+    TaskBulkSelectionError,
 )
 from todo_api.services.users.exceptions import (
     DuplicateAccountError,
@@ -83,6 +86,14 @@ from todo_api.services.tasks.attachments.exceptions import (
     AttachmentTooLargeError,
     InvalidAttachmentError,
     UnsupportedAttachmentTypeError,
+)
+
+from todo_api.services.labels.exceptions import (
+    LabelConflictError,
+    LabelNotFoundError,
+    LabelPermissionError,
+    LabelScopeError,
+    LabelServiceError,
 )
 
 @asynccontextmanager
@@ -438,11 +449,65 @@ async def handle_attachment_validation_error(
         content={"detail": exception.message},
     )
 
+
+
+@tdlapp.exception_handler(TaskHierarchyError)
+async def handle_task_hierarchy_error(
+    request: Request,
+    exception: TaskHierarchyError,
+):
+    return JSONResponse(
+        status_code=400,
+        content={"detail": exception.message},
+    )
+
+#This are the label exception handlers
+@tdlapp.exception_handler(LabelNotFoundError)
+@tdlapp.exception_handler(LabelPermissionError)
+@tdlapp.exception_handler(LabelConflictError)
+@tdlapp.exception_handler(LabelScopeError)
+async def handle_label_error(
+    request: Request,
+    exception: LabelServiceError,
+):
+    status_codes = {
+        LabelNotFoundError: 404,
+        LabelPermissionError: 403,
+        LabelConflictError: 409,
+        LabelScopeError: 400,
+    }
+
+    return JSONResponse(
+        status_code=status_codes[type(exception)],
+        content={"detail": exception.message},
+    )
+
+@tdlapp.exception_handler(TaskOrderError)
+async def handle_task_order_error(
+    request: Request,
+    exception: TaskOrderError,
+):
+    return JSONResponse(
+        status_code=400,
+        content={"detail": exception.message},
+    )
+
+@tdlapp.exception_handler(TaskBulkSelectionError)
+async def handle_task_bulk_selection_error(
+    request: Request,
+    exception: TaskBulkSelectionError,
+):
+    return JSONResponse(
+        status_code=400,
+        content={"detail": exception.message},
+    )
+
 tdlapp.include_router(notifications.router)
 tdlapp.include_router(users.router)
 tdlapp.include_router(tasks.router)
 tdlapp.include_router(teams.router)
 tdlapp.include_router(lists.router)
+tdlapp.include_router(labels.router)
 
 @tdlapp.get("/")
 async def root():
