@@ -17,11 +17,12 @@ from .labels import router as task_labels_router
 from .reorder_task import router as reorder_task_router
 from .bulk_resolve_tasks import router as bulk_resolve_tasks_router
 from .bulk_move_tasks import router as bulk_move_tasks_router
+from .search_tasks import router as search_tasks_router
 
 
 router = APIRouter(prefix='/tasks', tags=['Tasks'])
 
-
+router.include_router(search_tasks_router)
 router.include_router(bulk_resolve_tasks_router)
 router.include_router(bulk_move_tasks_router)
 router.include_router(create_task_router)

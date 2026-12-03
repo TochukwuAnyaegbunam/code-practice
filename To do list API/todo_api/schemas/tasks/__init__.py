@@ -8,6 +8,8 @@ from .task_status_update import TaskStatusUpdate
 from .subtask_creation import SubtaskCreate
 from .subtask_list_response import SubtaskListResponse
 from .bulk import BulkMoveTasks, BulkResolveTasks
+from .task_search_query import TaskSearchQuery
+from .task_search_response import TaskSearchResponse
 
 __all__ = [
     "TaskMoveList",
@@ -21,4 +23,6 @@ __all__ = [
     "SubtaskListResponse",
     "BulkMoveTasks",
     "BulkResolveTasks",
+    "TaskSearchQuery",
+    "TaskSearchResponse"
 ]
