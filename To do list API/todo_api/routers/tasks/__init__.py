@@ -22,6 +22,7 @@ from .search_tasks import router as search_tasks_router
 
 router = APIRouter(prefix='/tasks', tags=['Tasks'])
 
+
 router.include_router(search_tasks_router)
 router.include_router(bulk_resolve_tasks_router)
 router.include_router(bulk_move_tasks_router)
