@@ -30,6 +30,14 @@ async def search_tasks(
         task_visibility_filter(current_user),
     ]
 
+    if filters.title is not None:
+        conditions.append(
+            Tasks.Name.icontains(
+                filters.title,
+                autoescape=True,
+            )
+        )
+
     if not filters.include_archived:
         conditions.append(
             task_list_filter(

@@ -17,6 +17,10 @@ from todo_api.enums.task_status import TaskStatus
 class TaskSearchQuery(BaseModel):
     list_id: int | None = Field(default=None, gt=0)
     status: TaskStatus | None = None
+    title: str | None = Field(
+    default=None,
+    min_length=1,
+    max_length=100,)
     assignee_id: int | None = Field(default=None, gt=0)
     priority: TaskPriority | None = None
     label_id: int | None = Field(default=None, gt=0)
@@ -65,3 +69,11 @@ class TaskSearchQuery(BaseModel):
             raise ValueError("due_from must be earlier than due_to")
 
         return self
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def clean_title(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+
+        return value
