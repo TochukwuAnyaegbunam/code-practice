@@ -14,6 +14,7 @@ from .task_attachment import TaskAttachment
 from .attachment_cleanup import AttachmentCleanup
 from .label import Label
 from .task_label import TaskLabel
+from .task_status_history import TaskStatusHistory
 
 __all__ = [
     "User",
@@ -32,4 +33,5 @@ __all__ = [
     "AttachmentCleanup",
     "Label",
     "TaskLabel",
+    "TaskStatusHistory",
 ]

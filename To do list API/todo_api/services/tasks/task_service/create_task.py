@@ -12,6 +12,9 @@ from todo_api.services.tasks.exceptions import TaskAssigneeNotEligibleError
 from todo_api.services.tasks.ordering.get_next_task_position import (
     get_next_task_position,
 )
+from todo_api.services.tasks.history.record_task_status_change import (
+    record_task_status_change,
+)
 
 from .get_schedule_values import get_schedule_values
 
@@ -70,15 +73,25 @@ async def create_task(
         if await database.scalar(eligible_assignee) is None:
             raise TaskAssigneeNotEligibleError()
 
-        database.add(task)
+        
 
         task.position = await get_next_task_position(
             database,
             list_id=task.list_id,
 )
+        database.add(task)
 
         await database.flush()
+
+        await record_task_status_change(
+            database,
+            task,
+            current_user.id,
+            previous_status=None,
+        )
+
         await sync_task_reminders(database, task)
+
         await commit_changes(database)
 
     except Exception:

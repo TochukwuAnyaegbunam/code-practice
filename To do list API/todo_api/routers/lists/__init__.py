@@ -11,6 +11,9 @@ from .set_member_role import router as set_member_role_router
 from .remove_member import router as remove_member_router
 from .transfer_ownership import router as transfer_ownership_router
 from .get_list_summary import router as get_list_summary_router
+from .get_list_date_range_summary import (
+    router as get_list_date_range_summary_router,
+)
 
 router = APIRouter(prefix="/lists", tags=["Lists"])
 
@@ -25,5 +28,6 @@ router.include_router(set_member_role_router)
 router.include_router(remove_member_router)
 router.include_router(transfer_ownership_router)
 router.include_router(get_list_summary_router)
+router.include_router(get_list_date_range_summary_router)
 
 __all__ = ["router"]

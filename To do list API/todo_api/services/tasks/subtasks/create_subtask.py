@@ -20,6 +20,9 @@ from todo_api.services.transactions import commit_changes
 from todo_api.services.tasks.ordering.get_next_task_position import (
     get_next_task_position,
 )
+from todo_api.services.tasks.history.record_task_status_change import (
+    record_task_status_change,
+)
 
 from .lock_subtask_parent import lock_subtask_parent
 
@@ -74,7 +77,16 @@ async def create_subtask(
         )
 
         database.add(subtask)
+
         await database.flush()
+
+        await record_task_status_change(
+            database,
+            subtask,
+            current_user.id,
+            previous_status=None,
+        )
+
 
         await sync_task_reminders(database, subtask)
 

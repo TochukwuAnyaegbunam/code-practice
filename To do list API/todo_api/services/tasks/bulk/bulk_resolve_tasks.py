@@ -20,6 +20,9 @@ from todo_api.services.tasks.exceptions import TaskAssignmentConflictError
 from todo_api.services.tasks.require_status_transition import (
     require_status_transition,
 )
+from todo_api.services.tasks.history.record_task_status_change import (
+    record_task_status_change,
+)
 
 from .bulk_task_transaction import bulk_task_transaction
 from .lock_bulk_selection import lock_bulk_selection
@@ -74,6 +77,13 @@ async def bulk_resolve_tasks(
                 raise TaskAssignmentConflictError()
 
             await database.refresh(task)
+
+            await record_task_status_change(
+                database,
+                task,
+                current_user.id,
+                previous_status=TaskStatus(before["Status"]).value,
+            )
 
             await sync_task_reminders(
                 database,
