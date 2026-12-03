@@ -1,5 +1,5 @@
 from datetime import date, datetime, timezone
-from typing import Self
+from typing import Self, Literal
 
 from pydantic import (
     AwareDatetime,
@@ -33,6 +33,16 @@ class TaskSearchQuery(BaseModel):
     )
     due_from: AwareDatetime | None = None
     due_to: AwareDatetime | None = None
+    sort_by: Literal[
+        "created_at",
+        "updated_at",
+        "due_at",
+        "priority",
+        "title",
+        "position",
+    ] = "created_at"
+
+    sort_order: Literal["asc", "desc"] = "desc"
 
     include_archived: bool = False
     limit: int = Field(default=20, ge=1, le=100)
@@ -77,3 +87,12 @@ class TaskSearchQuery(BaseModel):
             return value.strip()
 
         return value
+
+    @model_validator(mode="after")
+    def validate_position_sort(self) -> Self:
+        if self.sort_by == "position" and self.list_id is None:
+            raise ValueError(
+                "list_id is required when sorting by position"
+            )
+
+        return self

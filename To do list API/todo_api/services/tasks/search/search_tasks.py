@@ -12,6 +12,7 @@ from todo_api.services.tasks.list_helpers import task_list_filter
 from todo_api.services.tasks.permissions import task_visibility_filter
 
 from .get_due_date_bounds import get_due_date_bounds
+from .build_task_sort import build_task_sort
 
 
 async def search_tasks(
@@ -109,10 +110,12 @@ async def search_tasks(
     )
 
     result = await database.scalars(
-        select(Tasks).where(*conditions).order_by(
-            Tasks.created_at.desc(),
-            Tasks.id.desc(),
-        ).limit(filters.limit).offset(filters.offset).execution_options(populate_existing=True)
+        select(Tasks)
+        .where(*conditions)
+        .order_by(*build_task_sort(filters))
+        .limit(filters.limit)
+        .offset(filters.offset)
+        .execution_options(populate_existing=True)
     )
 
     return TaskSearchResponse(
