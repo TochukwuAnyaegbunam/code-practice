@@ -23,7 +23,14 @@ from todo_api.services.tasks.attachments.queue_attachment_cleanup import (
 from todo_api.services.notifications.purge_comment_notifications import purge_comment_notifications
 from todo_api.schemas.users.account_deletion import AccountDeletion
 from todo_api.services.transactions import commit_changes
-from todo_api.services.users.exceptions import CredentialConflictError, InvalidCurrentPasswordError, AccountDeletionBlockedError
+from todo_api.services.users.exceptions import (
+    CredentialConflictError, 
+    InvalidCurrentPasswordError, 
+    AccountDeletionBlockedError
+)
+from todo_api.services.invitations.cleanup_account_invitations import (
+    cleanup_account_invitations,
+)
 
 
 async def delete_account(
@@ -32,6 +39,7 @@ async def delete_account(
     account_data: AccountDeletion,
 ) -> None:
     user_id = current_user.id
+    email = current_user.email
     password_hash = current_user.password
     token_version = current_user.token_version
 
@@ -113,6 +121,12 @@ async def delete_account(
                 "Transfer task ownership and reassign shared "
                 "tasks before deleting your account."
             )
+
+        await cleanup_account_invitations(
+            database,
+            user_id=user_id,
+            email=email,
+        )
 
         await purge_comment_notifications(
             database,
@@ -222,6 +236,6 @@ async def delete_account(
 
         raise
 
-    except Exception:
+    except BaseException:
         await database.rollback()
         raise

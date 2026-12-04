@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import field_validator
+from pydantic import field_validator, Field
 from sqlalchemy.engine import make_url
 from pydantic_settings import BaseSettings,SettingsConfigDict
 
@@ -49,6 +49,26 @@ class Settings(BaseSettings):
             url = url.set(database=database_path.as_posix())
 
         return url.render_as_string(hide_password=False)
+
+
+    invitation_expire_hours: int = Field(
+        default=168,
+        gt=0,
+    )
+
+    invitation_delivery_lease_seconds: int = Field(
+        default=120,
+        ge=60,
+    )
+
+    invitation_delivery_max_attempts: int = Field(
+        default=5,
+        ge=1,
+    )
+
+    invitation_response_url: str = (
+        "http://127.0.0.1:8000/invitations/respond"
+    )
 
 
 settings=Settings()

@@ -96,6 +96,19 @@ from todo_api.services.labels.exceptions import (
     LabelServiceError,
 )
 
+from todo_api.services.invitations.exceptions import (
+    InvalidInvitationTokenError,
+    InvitationConflictError,
+    InvitationExpiredError,
+    InvitationNotFoundError,
+    InvitationPermissionError,
+    InvitationRecipientNotEligibleError,
+    InvitationScopeError,
+    InvitationServiceError,
+)
+from todo_api.routers import invitations
+
+
 @asynccontextmanager
 async def lifespan(tdlapp: FastAPI):
     try:
@@ -502,12 +515,41 @@ async def handle_task_bulk_selection_error(
         content={"detail": exception.message},
     )
 
+#These are the invitaion exception handlers
+@tdlapp.exception_handler(InvitationNotFoundError)
+@tdlapp.exception_handler(InvitationPermissionError)
+@tdlapp.exception_handler(InvitationConflictError)
+@tdlapp.exception_handler(InvitationExpiredError)
+@tdlapp.exception_handler(InvalidInvitationTokenError)
+@tdlapp.exception_handler(InvitationRecipientNotEligibleError)
+@tdlapp.exception_handler(InvitationScopeError)
+async def handle_invitation_error(
+    request: Request,
+    exception: InvitationServiceError,
+):
+    status_codes = {
+        InvitationNotFoundError: 404,
+        InvitationPermissionError: 403,
+        InvitationConflictError: 409,
+        InvitationExpiredError: 410,
+        InvalidInvitationTokenError: 400,
+        InvitationRecipientNotEligibleError: 400,
+        InvitationScopeError: 400,
+    }
+
+    return JSONResponse(
+        status_code=status_codes[type(exception)],
+        content={"detail": exception.message},
+    )
+
 tdlapp.include_router(notifications.router)
 tdlapp.include_router(users.router)
 tdlapp.include_router(tasks.router)
 tdlapp.include_router(teams.router)
 tdlapp.include_router(lists.router)
 tdlapp.include_router(labels.router)
+tdlapp.include_router(invitations.router)
+
 
 @tdlapp.get("/")
 async def root():

@@ -16,6 +16,9 @@ from todo_api.schemas.users.profile_response import ProfileResponse
 from todo_api.schemas.users.profile_update import ProfileUpdate
 from todo_api.services.users.exceptions import DuplicateAccountError,EmailDeliveryError,InvalidCredentialsError,InvalidVerificationTokenError,MissingEmailError
 from todo_api.services.transactions import commit_changes
+from todo_api.services.invitations.bind_verified_invitations import (
+    bind_verified_invitations,
+)
 
 #This is the service for sending verification link
 async def _send_verification_link(user: User) -> None:
@@ -95,19 +98,29 @@ async def verify_email(
     except (jwt.InvalidTokenError, ValueError, TypeError) as error:
         raise InvalidVerificationTokenError() from error
 
-    user = await database.get(User, user_id)
+    try:
+        user = await database.get(User, user_id)
 
-    if user is None or user.email != payload["email"]:
-        raise InvalidVerificationTokenError()
+        if user is None or user.email != payload["email"]:
+            raise InvalidVerificationTokenError()
 
-    if user.email_verified:
-        return False
+        verified_now = not user.email_verified
+        user.email_verified = True
 
-    user.email_verified = True
-    await commit_changes(database)
+        await bind_verified_invitations(
+            database,
+            user.id,
+        )
 
-    return True
+        await commit_changes(database)
 
+        return verified_now
+
+    except BaseException:
+        await database.rollback()
+        raise
+
+    
 #This is the resend verification email service
 async def resend_verification(
     database: AsyncSession,

@@ -15,6 +15,9 @@ from .attachment_cleanup import AttachmentCleanup
 from .label import Label
 from .task_label import TaskLabel
 from .task_status_history import TaskStatusHistory
+from .invitation import Invitation
+from .invitation_delivery import InvitationDelivery
+
 
 __all__ = [
     "User",
@@ -34,4 +37,6 @@ __all__ = [
     "Label",
     "TaskLabel",
     "TaskStatusHistory",
+    "Invitation",
+    "InvitationDelivery",
 ]
