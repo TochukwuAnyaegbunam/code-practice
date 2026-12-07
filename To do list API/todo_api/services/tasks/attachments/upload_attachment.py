@@ -10,6 +10,7 @@ from todo_api.models.attachment_cleanup import AttachmentCleanup
 from todo_api.models.task_attachment import TaskAttachment
 from todo_api.models.user import User
 from todo_api.schemas.tasks.attachments import AttachmentResponse
+from todo_api.services.activity import record_activity
 from todo_api.services.tasks.list_helpers import require_task_list_editable
 from todo_api.services.tasks.permissions import (
     get_visible_task,
@@ -101,6 +102,19 @@ async def upload_attachment(
         await database.flush()
 
         response = AttachmentResponse.model_validate(attachment)
+
+        await record_activity(
+            database,
+            action="task.attachment_uploaded",
+            actor_id=current_user.id,
+            list_id=task.list_id,
+            task_id=task_id,
+            data={
+                "attachment_id": attachment.id,
+                "content_type": attachment.content_type,
+                "size_bytes": attachment.size_bytes,
+            },
+        )
 
         await database.execute(
             delete(AttachmentCleanup).where(

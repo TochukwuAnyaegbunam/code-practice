@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from todo_api.models.task import Tasks
 from todo_api.models.user import User
 from todo_api.schemas.tasks.task_update import TaskUpdate
-from todo_api.services.notifications.task_event_service import snapshot_task
+from todo_api.services.activity import snapshot_task_activity
 from todo_api.services.tasks.permissions import get_visible_task, require_task_manager, task_management_filter, task_visibility_filter
 from todo_api.services.tasks.list_helpers import require_task_list_editable, task_list_filter
 from todo_api.services.tasks.require_status_transition import require_status_transition
@@ -43,7 +43,7 @@ async def update_task(
     if all(getattr(task, field) == value for field, value in values.items()):
         return task
 
-    before = snapshot_task(task)
+    before = snapshot_task_activity(task)
     actor_id = current_user.id
 
     statement = (

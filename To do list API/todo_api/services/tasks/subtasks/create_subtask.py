@@ -23,6 +23,7 @@ from todo_api.services.tasks.ordering.get_next_task_position import (
 from todo_api.services.tasks.history.record_task_status_change import (
     record_task_status_change,
 )
+from todo_api.services.activity import record_activity
 
 from .lock_subtask_parent import lock_subtask_parent
 
@@ -85,6 +86,21 @@ async def create_subtask(
             subtask,
             current_user.id,
             previous_status=None,
+        )
+
+        await record_activity(
+            database,
+            action="task.created",
+            actor_id=current_user.id,
+            list_id=subtask.list_id,
+            task_id=subtask.id,
+            data={
+                "name": subtask.Name,
+                "status": subtask.Status,
+                "priority": subtask.priority,
+                "assignee_id": subtask.user_id,
+                "parent_task_id": parent.id,
+            }
         )
 
 

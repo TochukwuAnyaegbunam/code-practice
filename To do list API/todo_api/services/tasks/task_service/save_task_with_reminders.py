@@ -12,6 +12,7 @@ from todo_api.services.tasks.history.record_task_status_change import (
     record_task_status_change,
 )
 from todo_api.services.transactions import commit_changes
+from todo_api.services.activity import record_task_activity_change
 
 
 async def save_task_with_reminders(
@@ -28,6 +29,18 @@ async def save_task_with_reminders(
             task,
             actor_id,
             previous_status=TaskStatus(before["Status"]).value,
+        )
+
+        await record_task_activity_change(
+            database,
+            task,
+            actor_id,
+            before,
+            action=(
+                "task.status_changed"
+                if before["Status"] != task.Status
+                else "task.updated"
+            )
         )
 
         await sync_task_reminders(database, task)

@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from todo_api.models.task import Tasks
 from todo_api.models.user import User
 from todo_api.schemas.tasks.task_reorder import TaskReorder
+from todo_api.services.activity import record_activity
 from todo_api.services.tasks.exceptions import (
     TaskAssignmentConflictError,
     TaskNotFoundError,
@@ -102,6 +103,21 @@ async def reorder_task(
                 raise TaskAssignmentConflictError()
 
         await database.refresh(task)
+
+        await record_activity(
+            database,
+            action="task.reordered",
+            actor_id=current_user.id,
+            list_id=task.list_id,
+            task_id=task.id,
+            data={
+                "parent_task_id": task.parent_task_id,
+                "previous_index": original_ids.index(task.id),
+                "new_index": ordered_ids.index(task.id),
+                "before_task_id": order_data.before_task_id,
+            },
+        )
+
         await commit_changes(database)
 
         return task

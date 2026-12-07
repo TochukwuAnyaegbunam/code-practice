@@ -4,11 +4,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from todo_api.models.task import Tasks
 from todo_api.models.user import User
 from todo_api.schemas.tasks.task_move_list import TaskMoveList
+from todo_api.services.activity import (
+    record_task_activity_change,
+    snapshot_task_activity,
+)
 from todo_api.services.lists.permissions import get_active_list
 from todo_api.services.notifications.reminder_service import sync_task_reminders
 from todo_api.services.notifications.task_event_service import (
     queue_task_change_notifications,
-    snapshot_task,
 )
 from todo_api.services.tasks.eligible_assignee_query import eligible_assignee_query
 from todo_api.services.tasks.exceptions import (
@@ -88,7 +91,7 @@ async def move_task_to_list(
 )
             
         for member in family:
-            before = snapshot_task(member)
+            before = snapshot_task_activity(member)
 
             result = await database.execute(
                 update(Tasks).where(
@@ -110,6 +113,14 @@ async def move_task_to_list(
                 raise TaskAssignmentConflictError()
 
             await database.refresh(member)
+
+            await record_task_activity_change(
+                database,
+                member,
+                current_user.id,
+                before,
+                action="task.moved",
+            )
 
             await sync_task_reminders(database, member)
 

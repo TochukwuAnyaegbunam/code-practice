@@ -7,6 +7,7 @@ from todo_api.models.team_members import TeamMembers
 from todo_api.models.teams import Team
 from todo_api.models.user import User
 from todo_api.schemas.lists import CreateList
+from todo_api.services.activity import record_activity
 from todo_api.services.lists.exceptions import ListConflictError
 from todo_api.services.lists.permissions import require_list_creation_permission
 from todo_api.services.transactions import commit_changes
@@ -91,6 +92,18 @@ async def create_list(
 
         if task_list is None:
             raise ListConflictError()
+
+        await record_activity(
+            database,
+            action="list.created",
+            actor_id=current_user.id,
+            list_id=task_list.id,
+            data={
+                "name": task_list.name,
+                "owner_id": task_list.owner_id,
+                "team_id": task_list.team_id,
+            },
+        )
 
         await commit_changes(database)
 

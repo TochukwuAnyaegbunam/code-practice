@@ -9,12 +9,15 @@ from todo_api.schemas.tasks.bulk import (
     BulkResolveTasks,
 )
 from todo_api.schemas.tasks.task_response import TaskResponse
+from todo_api.services.activity import (
+    record_task_activity_change,
+    snapshot_task_activity,
+)
 from todo_api.services.notifications.reminder_service import (
     sync_task_reminders,
 )
 from todo_api.services.notifications.task_event_service import (
     queue_task_change_notifications,
-    snapshot_task,
 )
 from todo_api.services.tasks.exceptions import TaskAssignmentConflictError
 from todo_api.services.tasks.require_status_transition import (
@@ -59,7 +62,7 @@ async def bulk_resolve_tasks(
             if task.Status == target_status.value:
                 continue
 
-            before = snapshot_task(task)
+            before = snapshot_task_activity(task)
 
             result = await database.execute(
                 update(Tasks).where(
@@ -83,6 +86,14 @@ async def bulk_resolve_tasks(
                 task,
                 current_user.id,
                 previous_status=TaskStatus(before["Status"]).value,
+            )
+
+            await record_task_activity_change(
+                database,
+                task,
+                current_user.id,
+                before,
+                action="task.status_changed",
             )
 
             await sync_task_reminders(

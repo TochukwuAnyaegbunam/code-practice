@@ -2,11 +2,14 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.models.task import Tasks
+from todo_api.services.activity import (
+    record_task_activity_change,
+    snapshot_task_activity,
+)
 from todo_api.services.lists.exceptions import ListConflictError
 from todo_api.services.notifications.reminder_service import sync_task_reminders
 from todo_api.services.notifications.task_event_service import (
     queue_task_change_notifications,
-    snapshot_task,
 )
 from todo_api.services.tasks.labels.remove_out_of_scope_labels import (
     remove_out_of_scope_labels,
@@ -30,7 +33,7 @@ async def transfer_personal_list_tasks(
                 "The list contains a task whose ownership needs review."
             )
 
-        before = snapshot_task(task)
+        before = snapshot_task_activity(task)
 
         statement = (
             update(Tasks).where(
@@ -54,6 +57,14 @@ async def transfer_personal_list_tasks(
             raise ListConflictError()
 
         await database.refresh(task)
+
+        await record_task_activity_change(
+            database,
+            task,
+            actor_id,
+            before,
+            action="task.ownership_transferred",
+        )
 
         await remove_out_of_scope_labels(
             database,

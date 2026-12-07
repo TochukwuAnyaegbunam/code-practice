@@ -8,10 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from todo_api.models.task import Tasks
 from todo_api.models.user import User
 from todo_api.schemas.tasks.task_ownership_transfer import TaskOwnershipTransfer
+from todo_api.services.activity import (
+    record_task_activity_change,
+    snapshot_task_activity,
+)
 from todo_api.services.notifications.reminder_service import sync_task_reminders
 from todo_api.services.notifications.task_event_service import (
     queue_task_change_notifications,
-    snapshot_task,
 )
 from todo_api.services.tasks.exceptions import (
     TaskOwnershipConflictError,
@@ -47,7 +50,7 @@ async def transfer_task_ownership(
     old_version = task.schedule_version
     new_owner_id = transfer_data.new_owner_id
     actor_id = current_user.id
-    before = snapshot_task(task)
+    before = snapshot_task_activity(task)
     eligible_owner = eligible_team_member_query(team_id, new_owner_id)
 
     if await database.scalar(eligible_owner) is None:
@@ -84,6 +87,13 @@ async def transfer_task_ownership(
             raise TaskOwnershipConflictError()
 
         await database.refresh(task)
+        await record_task_activity_change(
+            database,
+            task,
+            actor_id,
+            before,
+            action="task.ownership_transferred",
+        )
         await sync_task_reminders(database, task)
         await queue_task_change_notifications(database, task, actor_id, before)
         await commit_changes(database)

@@ -18,6 +18,7 @@ from .reorder_task import router as reorder_task_router
 from .bulk_resolve_tasks import router as bulk_resolve_tasks_router
 from .bulk_move_tasks import router as bulk_move_tasks_router
 from .search_tasks import router as search_tasks_router
+from .get_task_activity import router as get_task_activity_router
 
 
 router = APIRouter(prefix='/tasks', tags=['Tasks'])
@@ -40,5 +41,6 @@ router.include_router(attachments_router)
 router.include_router(subtasks_router)
 router.include_router(task_labels_router)
 router.include_router(reorder_task_router)
+router.include_router(get_task_activity_router)
 
 __all__ = ["router"]

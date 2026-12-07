@@ -8,6 +8,7 @@ from todo_api.models.task_list_member import TaskListMember
 from todo_api.models.team_members import TeamMembers
 from todo_api.models.user import User
 from todo_api.schemas.lists.list_ownership_transfer import ListOwnershipTransfer
+from todo_api.services.activity import record_activity
 from todo_api.services.lists.exceptions import (
     ListConflictError,
     ListOwnerNotEligibleError,
@@ -128,6 +129,19 @@ async def transfer_list_ownership(
             )
 
         await database.refresh(task_list)
+        await record_activity(
+            database,
+            action="list.ownership_transferred",
+            actor_id=actor_id,
+            list_id=list_id,
+            data={
+                "before": {"owner_id": old_owner_id},
+                "after": {"owner_id": new_owner_id},
+                "previous_owner_explicit_role": (
+                    ListRole.EDITOR.value if keep_old_owner else None
+                ),
+            },
+        )
         await commit_changes(database)
 
         return task_list

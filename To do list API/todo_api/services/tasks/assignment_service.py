@@ -6,6 +6,10 @@ from todo_api.models.team_members import TeamMembers
 from todo_api.models.teams import Team
 from todo_api.models.user import User
 from todo_api.schemas.tasks.task_assignment import TaskAssignment
+from todo_api.services.activity import (
+    record_task_activity_change,
+    snapshot_task_activity,
+)
 from todo_api.services.notifications.reminder_service import sync_task_reminders
 from todo_api.services.notifications.task_event_service import (
     queue_assignment_notification,
@@ -121,6 +125,7 @@ async def assign_task(
             return task
 
         for member in affected_tasks:
+            before = snapshot_task_activity(member)
             old_assignee_id = member.user_id
             old_team_id = member.team_id
 
@@ -146,6 +151,14 @@ async def assign_task(
                 raise TaskAssignmentConflictError()
 
             await database.refresh(member)
+
+            await record_task_activity_change(
+                database,
+                member,
+                current_user.id,
+                before,
+                action="task.assignment_changed",
+            )
 
             if member.team_id !=old_team_id:
                 await remove_out_of_scope_labels(

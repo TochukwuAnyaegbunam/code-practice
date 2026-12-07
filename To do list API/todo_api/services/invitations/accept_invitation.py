@@ -8,6 +8,7 @@ from todo_api.models.team_members import TeamMembers
 from todo_api.models.teams import Team
 from todo_api.models.user import User
 from todo_api.schemas.invitations import InvitationResponse
+from todo_api.services.activity import record_activity
 from todo_api.services.lists.exceptions import ListArchivedError
 from todo_api.services.transactions import commit_changes
 
@@ -86,6 +87,7 @@ async def accept_invitation(
                     .on_conflict_do_nothing(
                         index_elements=["list_id", "user_id"],
                     )
+                    .returning(TaskListMember.user_id)
                 )
 
         await close_recipient_invitation(
@@ -96,7 +98,24 @@ async def accept_invitation(
         )
 
         if membership_change is not None:
-            await database.execute(membership_change)
+            membership_result = await database.execute(membership_change)
+
+            if (
+                invitation.list_id is not None
+                and membership_result.scalar_one_or_none() is not None
+            ):
+                await record_activity(
+                    database,
+                    action="list.member_added",
+                    actor_id=current_user.id,
+                    list_id=invitation.list_id,
+                    data={
+                        "user_id": current_user.id,
+                        "previous_explicit_role": None,
+                        "explicit_role": invitation.list_role,
+                        "invitation_id": invitation.id,
+                    },
+                )
 
         await database.refresh(invitation)
 

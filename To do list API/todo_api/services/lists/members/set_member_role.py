@@ -7,6 +7,7 @@ from todo_api.models.task_list_member import TaskListMember
 from todo_api.models.team_members import TeamMembers
 from todo_api.models.user import User
 from todo_api.schemas.lists.list_member_role_update import ListMemberRoleUpdate
+from todo_api.services.activity import record_activity
 from todo_api.services.lists.exceptions import (
     ListMemberNotEligibleError,
     ListOwnerRoleError,
@@ -58,6 +59,13 @@ async def set_member_role(
         if member is None:
             raise ListMemberNotEligibleError()
 
+        previous_role = await database.scalar(
+            select(TaskListMember.role).where(
+                TaskListMember.list_id == list_id,
+                TaskListMember.user_id == user_id,
+            )
+        )
+
         statement = (
             insert(TaskListMember).values(
                 list_id=list_id,
@@ -74,6 +82,23 @@ async def set_member_role(
             statement,
             execution_options={"synchronize_session": False},
         )
+
+        if previous_role != member_data.role:
+            await record_activity(
+                database,
+                action=(
+                    "list.member_added"
+                    if previous_role is None
+                    else "list.member_role_changed"
+                ),
+                actor_id=current_user.id,
+                list_id=list_id,
+                data={
+                    "user_id": user_id,
+                    "previous_explicit_role": previous_role,
+                    "explicit_role": member_data.role,
+                },
+            )
 
         response = {
             "user_id": member.id,

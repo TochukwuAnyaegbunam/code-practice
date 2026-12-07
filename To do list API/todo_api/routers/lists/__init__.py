@@ -16,6 +16,7 @@ from .get_list_date_range_summary import (
 )
 from .create_invitation import router as create_invitation_router
 from .list_invitations import router as list_invitations_router
+from .get_list_activity import router as get_list_activity_router
 
 router = APIRouter(prefix="/lists", tags=["Lists"])
 
@@ -33,5 +34,6 @@ router.include_router(get_list_summary_router)
 router.include_router(get_list_date_range_summary_router)
 router.include_router(create_invitation_router)
 router.include_router(list_invitations_router)
+router.include_router(get_list_activity_router)
 
 __all__ = ["router"]

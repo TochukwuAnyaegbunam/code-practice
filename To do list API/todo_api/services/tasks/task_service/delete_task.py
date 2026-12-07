@@ -6,6 +6,7 @@ from todo_api.models.notifications import Notification
 from todo_api.models.task import Tasks
 from todo_api.models.task_attachment import TaskAttachment
 from todo_api.models.user import User
+from todo_api.services.activity import record_activity
 from todo_api.services.tasks.attachments.queue_attachment_cleanup import (
     queue_attachment_cleanup,
 )
@@ -41,6 +42,19 @@ async def delete_task(
                 TaskAttachment.task_id.in_(task_ids),
             ),
         )
+
+        for member in family:
+            await record_activity(
+                database,
+                action="task.deleted",
+                actor_id=current_user.id,
+                list_id=member.list_id,
+                task_id=member.id,
+                data={
+                    "deleted_task_id": member.id,
+                    "parent_task_id": member.parent_task_id,
+                },
+            )
 
         result = await database.execute(
             delete(Tasks).where(

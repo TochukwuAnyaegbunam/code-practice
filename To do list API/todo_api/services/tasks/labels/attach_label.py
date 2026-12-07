@@ -7,6 +7,7 @@ from todo_api.models.label import Label
 from todo_api.models.task import Tasks
 from todo_api.models.task_label import TaskLabel
 from todo_api.models.user import User
+from todo_api.services.activity import record_activity
 from todo_api.services.labels.permissions import get_label_for_task
 from todo_api.services.tasks.subtasks.lock_task_family import lock_task_family
 from todo_api.services.transactions import commit_changes
@@ -18,11 +19,12 @@ async def attach_label(
     current_user: User,
 ) -> Label:
     try:
-        await lock_task_family(
+        family = await lock_task_family(
             database,
             task_id,
             current_user,
         )
+        task = family[0]
 
         label = await get_label_for_task(
             database,
@@ -53,6 +55,15 @@ async def attach_label(
                     ),
                 ),
                 execution_options={"synchronize_session": False},
+            )
+
+            await record_activity(
+                database,
+                action="task.label_added",
+                actor_id=current_user.id,
+                list_id=task.list_id,
+                task_id=task_id,
+                data={"label_id": label_id},
             )
 
         await commit_changes(database)

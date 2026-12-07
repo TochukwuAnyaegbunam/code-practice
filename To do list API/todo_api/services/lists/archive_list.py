@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.models.task_list import TaskList
 from todo_api.models.user import User
+from todo_api.services.activity import record_activity
 from todo_api.services.lists.mutations import apply_list_change
 from todo_api.services.lists.permissions import get_managed_list
 from todo_api.services.lists.pause_reminders import pause_list_reminders
@@ -27,6 +28,13 @@ async def archive_list(
         )
 
         await pause_list_reminders(database,task_list.id)
+        await record_activity(
+            database,
+            action="list.archived",
+            actor_id=current_user.id,
+            list_id=task_list.id,
+            data={"archived_at": task_list.archived_at},
+        )
         await commit_changes(database)
 
     except Exception:

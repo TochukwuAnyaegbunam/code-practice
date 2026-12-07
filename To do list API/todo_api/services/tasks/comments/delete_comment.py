@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.models.task_comment import TaskComment
 from todo_api.models.user import User
+from todo_api.services.activity import record_activity
 from todo_api.services.lists.permissions import get_managed_list
 from todo_api.services.transactions import commit_changes
 from todo_api.services.notifications.purge_comment_notifications import purge_comment_notifications
@@ -60,6 +61,15 @@ async def delete_comment(
         await purge_comment_notifications(
             database,
             [comment_id],
+        )
+
+        await record_activity(
+            database,
+            action="task.comment_deleted",
+            actor_id=current_user.id,
+            list_id=task.list_id,
+            task_id=task_id,
+            data={"comment_id": comment_id},
         )
 
         await commit_changes(database)

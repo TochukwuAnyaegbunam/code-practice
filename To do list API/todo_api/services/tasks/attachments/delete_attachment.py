@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.models.task_attachment import TaskAttachment
 from todo_api.models.user import User
+from todo_api.services.activity import record_activity
 from todo_api.services.lists.permissions import get_active_list
 from todo_api.services.tasks.list_helpers import task_list_filter
 from todo_api.services.tasks.permissions import get_visible_task
@@ -63,6 +64,8 @@ async def delete_attachment(
         if storage_key is None:
             raise AttachmentConflictError()
 
+        await database.refresh(task)
+
         await queue_attachment_cleanup(
             database,
             select(TaskAttachment.storage_key).where(
@@ -82,6 +85,15 @@ async def delete_attachment(
 
         if result.rowcount != 1:
             raise AttachmentConflictError()
+
+        await record_activity(
+            database,
+            action="task.attachment_deleted",
+            actor_id=current_user.id,
+            list_id=task.list_id,
+            task_id=task_id,
+            data={"attachment_id": attachment_id},
+        )
 
         await commit_changes(database)
 

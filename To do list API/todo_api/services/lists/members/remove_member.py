@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.models.task_list_member import TaskListMember
 from todo_api.models.user import User
+from todo_api.services.activity import record_activity
 from todo_api.services.lists.exceptions import ListOwnerRoleError
 from todo_api.services.lists.mutations import apply_list_change
 from todo_api.services.lists.permissions import get_managed_list
@@ -31,13 +32,26 @@ async def remove_member(
         if user_id == task_list.owner_id:
             raise ListOwnerRoleError()
 
-        await database.execute(
+        previous_role = await database.scalar(
             delete(TaskListMember).where(
                 TaskListMember.list_id == list_id,
                 TaskListMember.user_id == user_id,
-            ),
+            ).returning(TaskListMember.role),
             execution_options={"synchronize_session": False},
         )
+
+        if previous_role is not None:
+            await record_activity(
+                database,
+                action="list.member_removed",
+                actor_id=current_user.id,
+                list_id=list_id,
+                data={
+                    "user_id": user_id,
+                    "previous_explicit_role": previous_role,
+                    "explicit_role": None,
+                },
+            )
 
         await commit_changes(database)
 

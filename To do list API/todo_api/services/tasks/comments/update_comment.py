@@ -5,6 +5,7 @@ from todo_api.models.comment_mention import CommentMention
 from todo_api.models.task_comment import TaskComment
 from todo_api.models.user import User
 from todo_api.schemas.tasks.comments import CommentResponse, CommentUpdate
+from todo_api.services.activity import record_activity
 from todo_api.services.transactions import commit_changes
 from todo_api.services.notifications.purge_comment_notifications import purge_comment_notifications
 from todo_api.services.notifications.queue_comment_mentions import queue_comment_mentions
@@ -26,7 +27,7 @@ async def update_comment(
     comment_data: CommentUpdate,
 ) -> CommentResponse:
     try:
-        await lock_comment_task(database, task_id, current_user)
+        task = await lock_comment_task(database, task_id, current_user)
 
         comment = await database.scalar(
             select(TaskComment).where(
@@ -60,8 +61,9 @@ async def update_comment(
             ).all()
         )
 
+        body_changed = comment.body != comment_data.body
         changed = (
-            comment.body != comment_data.body
+            body_changed
             or existing_mentions != set(mentioned_ids)
         )
 
@@ -111,6 +113,33 @@ async def update_comment(
                 comment_version=comment_data.version + 1,
                 actor_id=current_user.id,
                 recipient_ids=set(mentioned_ids) - existing_mentions,
+            )
+
+            changed_fields = []
+
+            if body_changed:
+                changed_fields.append("body")
+
+            if existing_mentions != set(mentioned_ids):
+                changed_fields.append("mentioned_user_ids")
+
+            await record_activity(
+                database,
+                action="task.comment_updated",
+                actor_id=current_user.id,
+                list_id=task.list_id,
+                task_id=task_id,
+                data={
+                    "comment_id": comment_id,
+                    "version": comment_data.version + 1,
+                    "changed_fields": changed_fields,
+                    "mentions_added": sorted(
+                        set(mentioned_ids) - existing_mentions
+                    ),
+                    "mentions_removed": sorted(
+                        existing_mentions - set(mentioned_ids)
+                    ),
+                },
             )
 
         response = await get_comment(

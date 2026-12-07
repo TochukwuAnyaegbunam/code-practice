@@ -8,13 +8,16 @@ from todo_api.schemas.tasks.bulk import (
     BulkMoveTasks,
 )
 from todo_api.schemas.tasks.task_response import TaskResponse
+from todo_api.services.activity import (
+    record_task_activity_change,
+    snapshot_task_activity,
+)
 from todo_api.services.lists.permissions import get_active_list
 from todo_api.services.notifications.reminder_service import (
     sync_task_reminders,
 )
 from todo_api.services.notifications.task_event_service import (
     queue_task_change_notifications,
-    snapshot_task,
 )
 from todo_api.services.tasks.eligible_assignee_query import (
     eligible_assignee_query,
@@ -103,7 +106,7 @@ async def bulk_move_tasks(
             parent = family[0]
 
             for task in family:
-                before = snapshot_task(task)
+                before = snapshot_task_activity(task)
 
                 previous_list = (
                     Tasks.list_id.is_(None)
@@ -132,6 +135,14 @@ async def bulk_move_tasks(
                     raise TaskAssignmentConflictError()
 
                 await database.refresh(task)
+
+                await record_task_activity_change(
+                    database,
+                    task,
+                    current_user.id,
+                    before,
+                    action="task.moved",
+                )
 
                 await sync_task_reminders(
                     database,

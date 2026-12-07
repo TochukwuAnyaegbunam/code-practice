@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from todo_api.models.task import Tasks
 from todo_api.models.task_label import TaskLabel
 from todo_api.models.user import User
+from todo_api.services.activity import record_activity
 from todo_api.services.tasks.subtasks.lock_task_family import lock_task_family
 from todo_api.services.transactions import commit_changes
 
@@ -15,11 +16,12 @@ async def remove_label(
     current_user: User,
 ) -> None:
     try:
-        await lock_task_family(
+        family = await lock_task_family(
             database,
             task_id,
             current_user,
         )
+        task = family[0]
 
         result = await database.execute(
             delete(TaskLabel).where(
@@ -39,6 +41,15 @@ async def remove_label(
                     ),
                 ),
                 execution_options={"synchronize_session": False},
+            )
+
+            await record_activity(
+                database,
+                action="task.label_removed",
+                actor_id=current_user.id,
+                list_id=task.list_id,
+                task_id=task_id,
+                data={"label_id": label_id},
             )
 
         await commit_changes(database)

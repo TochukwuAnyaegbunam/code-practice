@@ -15,6 +15,7 @@ from todo_api.services.tasks.ordering.get_next_task_position import (
 from todo_api.services.tasks.history.record_task_status_change import (
     record_task_status_change,
 )
+from todo_api.services.activity import record_activity
 
 from .get_schedule_values import get_schedule_values
 
@@ -88,6 +89,20 @@ async def create_task(
             task,
             current_user.id,
             previous_status=None,
+        )
+
+        await record_activity(
+            database,
+            action="task.created",
+            actor_id=current_user.id,
+            list_id=task.list_id,
+            task_id=task.id,
+            data={
+                "name":task.Name,
+                "status":task.Status,
+                "priority":task.priority,
+                "assignee_id":task.user_id,
+            }
         )
 
         await sync_task_reminders(database, task)
