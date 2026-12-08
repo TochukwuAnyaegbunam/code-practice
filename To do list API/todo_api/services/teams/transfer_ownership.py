@@ -5,6 +5,7 @@ from todo_api.models.team_members import TeamMembers
 from todo_api.models.teams import Team
 from todo_api.models.user import User
 from todo_api.schemas.teams.team_ownership_transfer import TeamOwnershipTransfer
+from todo_api.services.audit import record_audit
 from todo_api.services.teams.exceptions import (
     TeamOwnerNotEligibleError,
     TeamOwnershipConflictError,
@@ -74,9 +75,21 @@ async def transfer_team_ownership(
             raise TeamOwnershipConflictError()
 
         await database.refresh(team)
+        await record_audit(
+            database,
+            action="team.ownership_transferred",
+            target_type="team",
+            target_id=team_id,
+            actor_id=current_user.id,
+            team_id=team_id,
+            data={
+                "before": {"owner_id": old_owner_id},
+                "after": {"owner_id": new_owner_id},
+            },
+        )
         await commit_changes(database)
 
-    except Exception:
+    except BaseException:
         await database.rollback()
         raise
 

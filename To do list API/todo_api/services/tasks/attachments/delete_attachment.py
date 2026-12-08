@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from todo_api.models.task_attachment import TaskAttachment
 from todo_api.models.user import User
 from todo_api.services.activity import record_activity
+from todo_api.services.audit import record_audit
 from todo_api.services.lists.permissions import get_active_list
 from todo_api.services.tasks.list_helpers import task_list_filter
 from todo_api.services.tasks.permissions import get_visible_task
@@ -93,6 +94,17 @@ async def delete_attachment(
             list_id=task.list_id,
             task_id=task_id,
             data={"attachment_id": attachment_id},
+        )
+
+        await record_audit(
+            database,
+            action="task.attachment_deleted",
+            target_type="attachment",
+            target_id=attachment_id,
+            actor_id=current_user.id,
+            list_id=task.list_id,
+            team_id=task.team_id,
+            data={"task_id": task_id},
         )
 
         await commit_changes(database)

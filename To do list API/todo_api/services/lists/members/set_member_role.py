@@ -8,6 +8,7 @@ from todo_api.models.team_members import TeamMembers
 from todo_api.models.user import User
 from todo_api.schemas.lists.list_member_role_update import ListMemberRoleUpdate
 from todo_api.services.activity import record_activity
+from todo_api.services.audit import record_audit
 from todo_api.services.lists.exceptions import (
     ListMemberNotEligibleError,
     ListOwnerRoleError,
@@ -100,6 +101,24 @@ async def set_member_role(
                 },
             )
 
+            await record_audit(
+                database,
+                action=(
+                    "list.member_added"
+                    if previous_role is None
+                    else "list.member_role_changed"
+                ),
+                target_type="user",
+                target_id=user_id,
+                actor_id=current_user.id,
+                list_id=list_id,
+                team_id=task_list.team_id,
+                data={
+                    "previous_explicit_role": previous_role,
+                    "explicit_role": member_data.role,
+                },
+            )
+
         response = {
             "user_id": member.id,
             "username": member.username,
@@ -109,6 +128,6 @@ async def set_member_role(
         await commit_changes(database)
         return response
 
-    except Exception:
+    except BaseException:
         await database.rollback()
         raise

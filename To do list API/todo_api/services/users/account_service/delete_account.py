@@ -6,6 +6,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.authentication import password_verification
+from todo_api.services.audit import record_audit
+from todo_api.services.audit.record_account_deletions import record_account_deletions
 from todo_api.models.notification_delivery import NotificationDelivery
 from todo_api.models.user import User
 from todo_api.models.task import Tasks
@@ -122,6 +124,14 @@ async def delete_account(
                 "tasks before deleting your account."
             )
 
+        await record_account_deletions(
+            database,
+            user_id=user_id,
+            email=email,
+            task_ids=select(Tasks.id).where(personal_task),
+            has_avatar=avatar_key is not None,
+        )
+
         await cleanup_account_invitations(
             database,
             user_id=user_id,
@@ -220,6 +230,14 @@ async def delete_account(
             raise CredentialConflictError(
                 "Your account changed during deletion. Please retry."
             )
+
+        await record_audit(
+            database,
+            action="user.deleted",
+            target_type="user",
+            target_id=user_id,
+            actor_id=user_id,
+        )
 
         await commit_changes(database)
 

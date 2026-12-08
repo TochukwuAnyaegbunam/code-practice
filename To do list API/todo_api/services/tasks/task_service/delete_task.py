@@ -7,6 +7,7 @@ from todo_api.models.task import Tasks
 from todo_api.models.task_attachment import TaskAttachment
 from todo_api.models.user import User
 from todo_api.services.activity import record_activity
+from todo_api.services.audit.record_task_deletions import record_task_deletions
 from todo_api.services.tasks.attachments.queue_attachment_cleanup import (
     queue_attachment_cleanup,
 )
@@ -41,6 +42,13 @@ async def delete_task(
             select(TaskAttachment.storage_key).where(
                 TaskAttachment.task_id.in_(task_ids),
             ),
+        )
+
+        await record_task_deletions(
+            database,
+            task_ids=select(Tasks.id).where(Tasks.id.in_(task_ids)),
+            actor_id=current_user.id,
+            reason="task_deleted",
         )
 
         for member in family:

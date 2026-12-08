@@ -18,6 +18,7 @@ from .task_status_history import TaskStatusHistory
 from .invitation import Invitation
 from .invitation_delivery import InvitationDelivery
 from .activity_log import ActivityLog
+from .audit_log import AuditLog
 
 
 __all__ = [
@@ -40,5 +41,6 @@ __all__ = [
     "TaskStatusHistory",
     "Invitation",
     "InvitationDelivery",
-    "ActivityLog"
+    "ActivityLog",
+    "AuditLog"
 ]

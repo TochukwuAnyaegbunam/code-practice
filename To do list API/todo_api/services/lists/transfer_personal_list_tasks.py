@@ -2,6 +2,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.models.task import Tasks
+from todo_api.services.audit import record_audit
 from todo_api.services.activity import (
     record_task_activity_change,
     snapshot_task_activity,
@@ -57,6 +58,21 @@ async def transfer_personal_list_tasks(
             raise ListConflictError()
 
         await database.refresh(task)
+
+        await record_audit(
+            database,
+            action="task.ownership_transferred",
+            target_type="task",
+            target_id=task.id,
+            actor_id=actor_id,
+            list_id=list_id,
+            team_id=task.team_id,
+            data={
+                "before": {"owner_id": old_owner_id},
+                "after": {"owner_id": new_owner_id},
+                "reason": "list_ownership_transferred",
+            },
+        )
 
         await record_task_activity_change(
             database,

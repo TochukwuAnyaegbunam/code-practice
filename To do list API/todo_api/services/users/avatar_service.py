@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.config import settings
 from todo_api.models import User
+from todo_api.services.audit import record_audit
 from todo_api.services.users.exceptions import AvatarConflictError, AvatarStorageError, AvatarTooLargeError, InvalidAvatarError
 from todo_api.services.transactions import commit_changes
 
@@ -145,13 +146,26 @@ async def delete_avatar(
         ).values(avatar_key=None)
     )
 
-    result = await database.execute(statement)
+    try:
+        result = await database.execute(statement)
 
-    if result.rowcount != 1:
+        if result.rowcount != 1:
+            raise AvatarConflictError()
+
+        await record_audit(
+            database,
+            action="user.avatar_deleted",
+            target_type="user",
+            target_id=current_user.id,
+            actor_id=current_user.id,
+        )
+
+        await commit_changes(database)
+
+    except BaseException:
         await database.rollback()
-        raise AvatarConflictError()
+        raise
 
-    await commit_changes(database)
     await database.refresh(current_user)
 
     await to_thread(_remove_avatar_file, old_key)                                                                                                                       

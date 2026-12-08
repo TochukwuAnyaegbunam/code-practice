@@ -9,6 +9,7 @@ from todo_api.models.teams import Team
 from todo_api.models.user import User
 from todo_api.schemas.invitations import InvitationResponse
 from todo_api.services.activity import record_activity
+from todo_api.services.audit import record_audit
 from todo_api.services.lists.exceptions import ListArchivedError
 from todo_api.services.transactions import commit_changes
 
@@ -53,6 +54,7 @@ async def accept_invitation(
                 .on_conflict_do_nothing(
                     index_elements=["team_id", "user_id"],
                 )
+                .returning(TeamMembers.user_id)
             )
 
         else:
@@ -99,10 +101,11 @@ async def accept_invitation(
 
         if membership_change is not None:
             membership_result = await database.execute(membership_change)
+            inserted_member_id = membership_result.scalar_one_or_none()
 
             if (
                 invitation.list_id is not None
-                and membership_result.scalar_one_or_none() is not None
+                and inserted_member_id is not None
             ):
                 await record_activity(
                     database,
@@ -114,6 +117,35 @@ async def accept_invitation(
                         "previous_explicit_role": None,
                         "explicit_role": invitation.list_role,
                         "invitation_id": invitation.id,
+                    },
+                )
+
+            if inserted_member_id is not None:
+                await record_audit(
+                    database,
+                    action=(
+                        "team.member_added"
+                        if invitation.team_id is not None
+                        else "list.member_added"
+                    ),
+                    target_type="user",
+                    target_id=current_user.id,
+                    actor_id=current_user.id,
+                    list_id=invitation.list_id,
+                    team_id=(
+                        invitation.team_id
+                        if invitation.team_id is not None
+                        else task_list.team_id
+                    ),
+                    data={
+                        "invitation_id": invitation.id,
+                        "invited_by_id": invitation.invited_by_id,
+                        "previous_role": None,
+                        "new_role": (
+                            "member"
+                            if invitation.team_id is not None
+                            else invitation.list_role
+                        ),
                     },
                 )
 

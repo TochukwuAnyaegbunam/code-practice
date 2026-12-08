@@ -107,6 +107,13 @@ from todo_api.services.invitations.exceptions import (
     InvitationServiceError,
 )
 from todo_api.routers import invitations
+from todo_api.routers import audit
+
+from todo_api.services.audit.exceptions import (
+    AuditNotFoundError,
+    AuditPermissionError,
+    AuditServiceError,
+)
 
 
 @asynccontextmanager
@@ -542,6 +549,26 @@ async def handle_invitation_error(
         content={"detail": exception.message},
     )
 
+
+#These are the audit exception handlers
+@tdlapp.exception_handler(AuditPermissionError)
+@tdlapp.exception_handler(AuditNotFoundError)
+async def handle_audit_error(
+    request: Request,
+    exception: AuditServiceError,
+):
+    return JSONResponse(
+        status_code=(
+            403
+            if isinstance(exception, AuditPermissionError)
+            else 404
+        ),
+        content={"detail": exception.message},
+    )
+
+
+
+
 tdlapp.include_router(notifications.router)
 tdlapp.include_router(users.router)
 tdlapp.include_router(tasks.router)
@@ -549,6 +576,7 @@ tdlapp.include_router(teams.router)
 tdlapp.include_router(lists.router)
 tdlapp.include_router(labels.router)
 tdlapp.include_router(invitations.router)
+tdlapp.include_router(audit.router)
 
 
 @tdlapp.get("/")

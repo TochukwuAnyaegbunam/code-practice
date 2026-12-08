@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from todo_api.models.task_list_member import TaskListMember
 from todo_api.models.user import User
 from todo_api.services.activity import record_activity
+from todo_api.services.audit import record_audit
 from todo_api.services.lists.exceptions import ListOwnerRoleError
 from todo_api.services.lists.mutations import apply_list_change
 from todo_api.services.lists.permissions import get_managed_list
@@ -53,8 +54,22 @@ async def remove_member(
                 },
             )
 
+            await record_audit(
+                database,
+                action="list.member_removed",
+                target_type="user",
+                target_id=user_id,
+                actor_id=current_user.id,
+                list_id=list_id,
+                team_id=task_list.team_id,
+                data={
+                    "previous_explicit_role": previous_role,
+                    "explicit_role": None,
+                },
+            )
+
         await commit_changes(database)
 
-    except Exception:
+    except BaseException:
         await database.rollback()
         raise

@@ -1,5 +1,5 @@
 from sqlalchemy import delete, select
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.models.team_members import TeamMembers
@@ -8,6 +8,7 @@ from todo_api.models.user import User
 from todo_api.models.task_list import TaskList
 from todo_api.models.task_list_member import TaskListMember
 from todo_api.schemas.teams.team_member_add import TeamMemberAdd
+from todo_api.services.audit import record_audit
 from todo_api.services.teams.permissions import get_accessible_team
 from todo_api.services.teams.exceptions import (
     MemberAccountNotFoundError,
@@ -76,6 +77,16 @@ async def add_member(
     )
 
     try:
+        await database.flush()
+        await record_audit(
+            database,
+            action="team.member_added",
+            target_type="user",
+            target_id=member_id,
+            actor_id=current_user.id,
+            team_id=team_id,
+            data={"before": {"member": False}, "after": {"member": True}},
+        )
         await database.commit()
     except IntegrityError as error:
         await database.rollback()
@@ -89,7 +100,7 @@ async def add_member(
             raise TeamMemberAlreadyExistsError() from error
 
         raise
-    except SQLAlchemyError:
+    except BaseException:
         await database.rollback()
         raise
 
@@ -152,22 +163,48 @@ async def remove_member(
             if not current_user.is_admin and team.creator_id != current_user.id:
                 raise TeamPermissionError()
 
-            if result.rowcount == 1:
-                team_list_ids = select(TaskList.id).where(
+        if result.rowcount == 1:
+            team_list_ids = select(TaskList.id).where(
                 TaskList.team_id == team_id,
             )
 
-            await database.execute(
+            removed_roles = await database.execute(
                 delete(TaskListMember).where(
                     TaskListMember.user_id == member_id,
                     TaskListMember.list_id.in_(team_list_ids),
-                ),
+                ).returning(TaskListMember.list_id, TaskListMember.role),
                 execution_options={"synchronize_session": False},
+            )
+
+            for list_id, previous_role in removed_roles.all():
+                await record_audit(
+                    database,
+                    action="list.member_removed",
+                    target_type="user",
+                    target_id=member_id,
+                    actor_id=current_user.id,
+                    list_id=list_id,
+                    team_id=team_id,
+                    data={
+                        "previous_explicit_role": previous_role,
+                        "explicit_role": None,
+                        "reason": "team_membership_removed",
+                    },
+                )
+
+            await record_audit(
+                database,
+                action="team.member_removed",
+                target_type="user",
+                target_id=member_id,
+                actor_id=current_user.id,
+                team_id=team_id,
+                data={"before": {"member": True}, "after": {"member": False}},
             )
 
         await database.commit()
 
-    except (SQLAlchemyError, TeamCreatorRemovalError, TeamPermissionError, TeamListOwnershipError):
+    except BaseException:
         await database.rollback()
         raise
 

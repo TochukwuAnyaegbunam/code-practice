@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from todo_api.models.task_comment import TaskComment
 from todo_api.models.user import User
 from todo_api.services.activity import record_activity
+from todo_api.services.audit import record_audit
 from todo_api.services.lists.permissions import get_managed_list
 from todo_api.services.transactions import commit_changes
 from todo_api.services.notifications.purge_comment_notifications import purge_comment_notifications
@@ -72,8 +73,19 @@ async def delete_comment(
             data={"comment_id": comment_id},
         )
 
+        await record_audit(
+            database,
+            action="task.comment_deleted",
+            target_type="comment",
+            target_id=comment_id,
+            actor_id=current_user.id,
+            list_id=task.list_id,
+            team_id=task.team_id,
+            data={"task_id": task_id},
+        )
+
         await commit_changes(database)
 
-    except Exception:
+    except BaseException:
         await database.rollback()
         raise

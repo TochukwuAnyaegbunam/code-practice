@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from todo_api.models.task import Tasks
 from todo_api.models.user import User
 from todo_api.schemas.tasks.task_ownership_transfer import TaskOwnershipTransfer
+from todo_api.services.audit import record_audit
 from todo_api.services.activity import (
     record_task_activity_change,
     snapshot_task_activity,
@@ -87,6 +88,19 @@ async def transfer_task_ownership(
             raise TaskOwnershipConflictError()
 
         await database.refresh(task)
+        await record_audit(
+            database,
+            action="task.ownership_transferred",
+            target_type="task",
+            target_id=task_id,
+            actor_id=actor_id,
+            list_id=task.list_id,
+            team_id=task.team_id,
+            data={
+                "before": {"owner_id": old_owner_id},
+                "after": {"owner_id": new_owner_id},
+            },
+        )
         await record_task_activity_change(
             database,
             task,
@@ -98,7 +112,7 @@ async def transfer_task_ownership(
         await queue_task_change_notifications(database, task, actor_id, before)
         await commit_changes(database)
 
-    except Exception:
+    except BaseException:
         await database.rollback()
         raise
 

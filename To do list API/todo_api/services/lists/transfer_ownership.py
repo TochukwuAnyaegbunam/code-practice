@@ -9,6 +9,7 @@ from todo_api.models.team_members import TeamMembers
 from todo_api.models.user import User
 from todo_api.schemas.lists.list_ownership_transfer import ListOwnershipTransfer
 from todo_api.services.activity import record_activity
+from todo_api.services.audit import record_audit
 from todo_api.services.lists.exceptions import (
     ListConflictError,
     ListOwnerNotEligibleError,
@@ -68,6 +69,13 @@ async def transfer_list_ownership(
 
         if await database.scalar(eligible_owner) is None:
             raise ListOwnerNotEligibleError()
+
+        new_owner_previous_role = await database.scalar(
+            select(TaskListMember.role).where(
+                TaskListMember.list_id == list_id,
+                TaskListMember.user_id == new_owner_id,
+            )
+        )
 
         statement = (
             update(TaskList).where(
@@ -142,10 +150,32 @@ async def transfer_list_ownership(
                 ),
             },
         )
+        await record_audit(
+            database,
+            action="list.ownership_transferred",
+            target_type="list",
+            target_id=list_id,
+            actor_id=actor_id,
+            list_id=list_id,
+            team_id=task_list.team_id,
+            data={
+                "before": {
+                    "owner_id": old_owner_id,
+                    "new_owner_explicit_role": new_owner_previous_role,
+                },
+                "after": {
+                    "owner_id": new_owner_id,
+                    "previous_owner_explicit_role": (
+                        ListRole.EDITOR.value if keep_old_owner else None
+                    ),
+                    "new_owner_explicit_role": None,
+                },
+            },
+        )
         await commit_changes(database)
 
         return task_list
 
-    except Exception:
+    except BaseException:
         await database.rollback()
         raise
