@@ -56,7 +56,7 @@ The application runs as two processes: an HTTP API and a background worker. SQLi
 - **ReportLab** for PDF export; Python's **csv** module for CSV export.
 - A database-backed worker for notifications, invitations, file cleanup and retention purging. The current worker does not require Redis or Celery.
 
-See [requirements.txt](requirements.txt) for the dependency list. The database configuration and several queries use SQLite-specific behaviour; changing the database URL alone is not a supported database migration.
+See [requirements.txt](<To do list API/requirements.txt>) for the dependency list. The database configuration and several queries use SQLite-specific behaviour; changing the database URL alone is not a supported database migration.
 
 ## Project layout
 
@@ -64,6 +64,7 @@ The Python package is named `todo_api`. Its containing directory is named `To do
 
 ```text
 code practice/                         # Repository/workspace root
+├── README.md
 ├── .venv/                             # Local virtual environment
 ├── alembic.ini
 ├── migrations/
@@ -71,7 +72,6 @@ code practice/                         # Repository/workspace root
 │   └── versions/
 ├── tdl.db                             # Local database; not committed
 └── To do list API/
-    ├── README.md
     ├── requirements.txt
     ├── .env                           # Local configuration; not committed
     ├── .env.example
@@ -181,7 +181,7 @@ The font path is resolved from the application source, not the terminal's workin
 
 ## Configuration
 
-Settings are defined in [todo_api/config.py](todo_api/config.py). The application reads `.env` from **`To do list API/.env`**, independently of the current working directory. Environment variables can override the file. Names are case-insensitive, but spelling must match the setting name.
+Settings are defined in [todo_api/config.py](<To do list API/todo_api/config.py>). The application reads `.env` from **`To do list API/.env`**, independently of the current working directory. Environment variables can override the file. Names are case-insensitive, but spelling must match the setting name.
 
 Example local configuration; replace the placeholders before starting:
 
@@ -674,7 +674,7 @@ Successful delete operations can return `204` with no response body. Do not call
 
 ## Database changes
 
-Run Alembic commands from `code practice`, where [alembic.ini](../alembic.ini) and [migrations/](../migrations/) live.
+Run Alembic commands from `code practice`, where [alembic.ini](alembic.ini) and [migrations/](migrations/) live.
 
 ```powershell
 # Apply all committed migrations
