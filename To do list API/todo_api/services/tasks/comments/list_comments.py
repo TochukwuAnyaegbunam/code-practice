@@ -5,6 +5,7 @@ from todo_api.models.task import Tasks
 from todo_api.models.task_comment import TaskComment
 from todo_api.models.user import User
 from todo_api.schemas.tasks.comments import CommentListResponse
+from todo_api.services.soft_delete.comment_is_live import comment_is_live
 from todo_api.services.tasks.permissions import (
     get_visible_task,
     task_visibility_filter,
@@ -28,6 +29,7 @@ async def list_comments(
         .join(Tasks, Tasks.id == TaskComment.task_id).where(
             Tasks.id == task_id,
             task_visibility_filter(current_user),
+            comment_is_live(),
         )
     )
 

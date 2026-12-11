@@ -44,6 +44,14 @@ class Tasks(Base):
     __table_args__ = (
 
         CheckConstraint(
+            "(deleted_at IS NULL AND purge_after IS NULL AND "
+            "deleted_by_id IS NULL AND deletion_batch_id IS NULL) OR "
+            "(deleted_at IS NOT NULL AND purge_after IS NOT NULL AND "
+            "purge_after > deleted_at AND deletion_batch_id IS NOT NULL)",
+            name="ck_tasks_soft_delete_state",
+        ),
+
+        CheckConstraint(
             "parent_task_id IS NULL OR parent_task_id != id",
             name="ck_tasks_parent_not_self",
         ),
@@ -75,6 +83,7 @@ class Tasks(Base):
             "position",
             "id",
 ),
+        {"sqlite_autoincrement": True},
     )
 
     user_id=mapped_column(
@@ -173,3 +182,8 @@ class Tasks(Base):
     server_default="0",
     nullable=False,
 )
+
+    deleted_at = mapped_column(BigInteger, nullable=True)
+    purge_after = mapped_column(BigInteger, nullable=True, index=True)
+    deleted_by_id = mapped_column(Integer, nullable=True)
+    deletion_batch_id = mapped_column(String(32), nullable=True, index=True)

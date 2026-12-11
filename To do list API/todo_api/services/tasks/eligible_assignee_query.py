@@ -5,6 +5,9 @@ from todo_api.models.task_list import TaskList
 from todo_api.models.task_list_member import TaskListMember
 from todo_api.models.team_members import TeamMembers
 from todo_api.models.user import User
+from todo_api.models.teams import Team
+from todo_api.services.soft_delete.list_is_live import list_is_live
+from todo_api.services.soft_delete.team_is_live import team_is_live
 
 def eligible_assignee_query(
     assignee_id: int,
@@ -20,9 +23,12 @@ def eligible_assignee_query(
     )
 
     if team_id is not None:
-        team_member = select(TeamMembers.user_id).where(
+        team_member = select(TeamMembers.user_id).join(
+            Team, Team.id == TeamMembers.team_id,
+        ).where(
             TeamMembers.team_id == team_id,
             TeamMembers.user_id == assignee_id,
+            team_is_live(),
         ).exists()
 
         query = query.where(team_member)
@@ -31,6 +37,7 @@ def eligible_assignee_query(
             matching_list = select(TaskList.id).where(
                 TaskList.id == list_id,
                 TaskList.team_id == team_id,
+                list_is_live(),
             ).exists()
 
             query = query.where(matching_list)
@@ -44,6 +51,7 @@ def eligible_assignee_query(
         personal_list_access = select(TaskList.id).where(
             TaskList.id == list_id,
             TaskList.team_id.is_(None),
+            list_is_live(),
             or_(
                 TaskList.owner_id == assignee_id,
                 explicit_member,

@@ -1,4 +1,4 @@
-from sqlalchemy import and_, or_, select, true
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -7,6 +7,7 @@ from todo_api.models.task import Tasks
 from todo_api.models.team_members import TeamMembers
 from todo_api.models.teams import Team
 from todo_api.models.user import User
+from todo_api.services.soft_delete.label_container_is_live import label_container_is_live
 from todo_api.services.labels.exceptions import (
     LabelNotFoundError,
     LabelPermissionError,
@@ -22,15 +23,18 @@ def label_visibility_filter(
     current_user: User,
 ) -> ColumnElement[bool]:
     if current_user.is_admin:
-        return true()
+        return label_container_is_live()
 
     member_teams = select(TeamMembers.team_id).where(
         TeamMembers.user_id == current_user.id,
     )
 
-    return or_(
-        Label.owner_id == current_user.id,
-        Label.team_id.in_(member_teams),
+    return and_(
+        label_container_is_live(),
+        or_(
+            Label.owner_id == current_user.id,
+            Label.team_id.in_(member_teams),
+        ),
     )
 
 
@@ -38,7 +42,7 @@ def label_management_filter(
     current_user: User,
 ) -> ColumnElement[bool]:
     if current_user.is_admin:
-        return true()
+        return label_container_is_live()
 
     owned_teams = select(Team.id).where(
         Team.creator_id == current_user.id,
@@ -114,7 +118,10 @@ def task_label_scope_filter(
     task: Tasks,
 ) -> ColumnElement[bool]:
     if task.team_id is not None:
-        return Label.team_id == task.team_id
+        return and_(
+            Label.team_id == task.team_id,
+            label_container_is_live(),
+        )
 
     return and_(
         Label.team_id.is_(None),

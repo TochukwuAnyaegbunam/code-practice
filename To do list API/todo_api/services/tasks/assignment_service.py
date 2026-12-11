@@ -6,6 +6,8 @@ from todo_api.models.team_members import TeamMembers
 from todo_api.models.teams import Team
 from todo_api.models.user import User
 from todo_api.schemas.tasks.task_assignment import TaskAssignment
+from todo_api.services.soft_delete.task_is_live import task_is_live
+from todo_api.services.soft_delete.team_is_live import team_is_live
 from todo_api.services.activity import (
     record_task_activity_change,
     snapshot_task_activity,
@@ -78,6 +80,7 @@ async def assign_task(
             team_id = await database.scalar(
                 select(Team.id).where(
                     Team.id == target_team_id,
+                    team_is_live(),
                 )
             )
 
@@ -139,6 +142,7 @@ async def assign_task(
                 update(Tasks).where(
                     Tasks.id == member.id,
                     Tasks.schedule_version == member.schedule_version,
+                    task_is_live(),
                 ).values(
                     team_id=target_team_id,
                     user_id=assignee_id,

@@ -2,6 +2,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.models.task import Tasks
+from todo_api.services.soft_delete.task_is_live import task_is_live
 
 async def get_next_task_position(
     database: AsyncSession,
@@ -21,6 +22,7 @@ async def get_next_task_position(
         select(func.max(Tasks.position)).where(
             Tasks.list_id == list_id,
             parent_filter,
+            task_is_live(),
         )
     )
 

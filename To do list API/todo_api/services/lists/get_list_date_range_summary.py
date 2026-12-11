@@ -2,6 +2,7 @@ from sqlalchemy import and_, case, distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.enums.task_status import TaskStatus
+from todo_api.models.task import Tasks
 from todo_api.models.task_list import TaskList
 from todo_api.models.task_status_history import TaskStatusHistory
 from todo_api.models.user import User
@@ -11,6 +12,7 @@ from todo_api.schemas.lists.list_date_range_summary_response import (
 )
 from todo_api.services.lists.exceptions import ListNotFoundError
 from todo_api.services.lists.permissions import list_visibility_filter
+from todo_api.services.soft_delete.task_is_live import task_is_live
 
 from .get_summary_date_bounds import get_summary_date_bounds
 
@@ -45,10 +47,21 @@ async def get_list_date_range_summary(
             ).label(status.value)
         )
 
+    live_history_task = (
+        select(Tasks.id)
+        .where(
+            Tasks.id == TaskStatusHistory.task_id,
+            task_is_live(),
+        )
+        .correlate(TaskStatusHistory)
+        .exists()
+    )
+
     matching_history = and_(
         TaskStatusHistory.list_id == TaskList.id,
         TaskStatusHistory.changed_at >= start.timestamp(),
         TaskStatusHistory.changed_at < end.timestamp(),
+        live_history_task,
     )
 
     statement = (

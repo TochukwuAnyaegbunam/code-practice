@@ -6,6 +6,7 @@ from todo_api.models.task_comment import TaskComment
 from todo_api.models.user import User
 from todo_api.schemas.tasks.comments import CommentResponse, CommentUpdate
 from todo_api.services.activity import record_activity
+from todo_api.services.soft_delete.comment_is_live import comment_is_live
 from todo_api.services.transactions import commit_changes
 from todo_api.services.notifications.purge_comment_notifications import purge_comment_notifications
 from todo_api.services.notifications.queue_comment_mentions import queue_comment_mentions
@@ -33,6 +34,7 @@ async def update_comment(
             select(TaskComment).where(
                 TaskComment.id == comment_id,
                 TaskComment.task_id == task_id,
+                comment_is_live(),
             ).execution_options(populate_existing=True)
         )
 
@@ -74,6 +76,7 @@ async def update_comment(
                     TaskComment.task_id == task_id,
                     TaskComment.author_id == current_user.id,
                     TaskComment.version == comment_data.version,
+                    comment_is_live(),
                 ).values(
                     body=comment_data.body,
                     version=TaskComment.version + 1,

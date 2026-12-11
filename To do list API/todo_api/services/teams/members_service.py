@@ -1,4 +1,4 @@
-from sqlalchemy import delete, select
+from sqlalchemy import delete, insert, literal, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,6 +9,7 @@ from todo_api.models.task_list import TaskList
 from todo_api.models.task_list_member import TaskListMember
 from todo_api.schemas.teams.team_member_add import TeamMemberAdd
 from todo_api.services.audit import record_audit
+from todo_api.services.soft_delete.team_is_live import team_is_live
 from todo_api.services.teams.permissions import get_accessible_team
 from todo_api.services.teams.exceptions import (
     MemberAccountNotFoundError,
@@ -31,7 +32,11 @@ async def list_members(
     )
 
     statement = (
-        select(User).join(TeamMembers, TeamMembers.user_id == User.id).where(TeamMembers.team_id == team_id).order_by(User.id)
+        select(User)
+        .join(TeamMembers, TeamMembers.user_id == User.id)
+        .join(Team, Team.id == TeamMembers.team_id)
+        .where(TeamMembers.team_id == team_id, team_is_live())
+        .order_by(User.id)
     )
 
     result = await database.scalars(statement)
@@ -69,15 +74,32 @@ async def add_member(
     if existing_membership is not None:
         raise TeamMemberAlreadyExistsError()
 
-    database.add(
-        TeamMembers(
-            team_id=team_id,
-            user_id=member_id,
+    allowed_team = select(Team.id).where(
+        Team.id == team_id,
+        team_is_live(),
+    )
+
+    if not current_user.is_admin:
+        allowed_team = allowed_team.where(Team.creator_id == current_user.id)
+
+    statement = (
+        insert(TeamMembers)
+        .from_select(
+            ["team_id", "user_id"],
+            select(literal(team_id), literal(member_id)).where(allowed_team.exists()),
         )
+        .returning(TeamMembers.user_id)
     )
 
     try:
-        await database.flush()
+        inserted_id = await database.scalar(statement)
+
+        if inserted_id is None:
+            await get_accessible_team(
+                database, team_id, current_user, require_owner=True,
+            )
+            raise TeamPermissionError()
+
         await record_audit(
             database,
             action="team.member_added",
@@ -134,6 +156,7 @@ async def remove_member(
     allowed_team = select(Team.id).where(
         Team.id == team_id,
         Team.creator_id != member_id,
+        team_is_live(),
     )
 
     if not current_user.is_admin:
@@ -155,7 +178,9 @@ async def remove_member(
         if result.rowcount == 0:
             if await database.scalar(owned_lists.limit(1)) is not None:
                 raise TeamListOwnershipError()
-            await database.refresh(team)
+            team = await get_accessible_team(
+                database, team_id, current_user, require_owner=True,
+            )
 
             if member_id == team.creator_id:
                 raise TeamCreatorRemovalError()

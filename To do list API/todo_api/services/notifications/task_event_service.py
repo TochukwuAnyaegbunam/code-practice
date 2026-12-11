@@ -1,10 +1,12 @@
 from datetime import datetime, timezone
+from sqlalchemy import select
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.models.notification_delivery import NotificationDelivery
 from todo_api.models.task import Tasks
 from todo_api.models.teams import Team
+from todo_api.services.soft_delete.task_is_live import task_is_live
 from todo_api.services.notifications.event_keys import build_event_key
 from todo_api.enums.task_status import TaskStatus
 
@@ -39,6 +41,13 @@ async def _queue_event(
     message: str,
     changed_fields: list[str],
 ) -> None:
+    live_id = await database.scalar(
+        select(Tasks.id).where(Tasks.id == task.id, task_is_live())
+    )
+
+    if live_id is None:
+        return
+
     now = int(datetime.now(timezone.utc).timestamp())
 
     for recipient_id in sorted(recipient_ids - {actor_id}):

@@ -21,6 +21,7 @@ from todo_api.services.notifications.job_service import (
 from todo_api.services.notifications.reminder_service import REMINDER_EVENTS
 from todo_api.services.notifications.task_event_service import TASK_EVENTS
 from todo_api.services.tasks.permissions import task_visibility_filter
+from todo_api.services.soft_delete.list_is_live import list_is_live
 from todo_api.services.users.email_service import send_notification_email
 from todo_api.services.notifications.mention_events import COMMENT_MENTION_EVENT
 from todo_api.services.notifications.mention_skip_reason import mention_skip_reason
@@ -51,10 +52,10 @@ async def _reminder_skip_reason(
         return "Task is complete"
 
     if task.list_id is not None:
-        task_list = await database.get(
-            TaskList,
-            task.list_id,
-            populate_existing=True,
+        task_list = await database.scalar(
+            select(TaskList)
+            .where(TaskList.id == task.list_id, list_is_live())
+            .execution_options(populate_existing=True)
         )
 
         if task_list is None:
@@ -136,7 +137,7 @@ async def _skip_reason(
         select(Tasks).where(
             Tasks.id == task_id,
             task_visibility_filter(recipient),
-        )
+        ).execution_options(populate_existing=True)
     )
 
     if task is None:

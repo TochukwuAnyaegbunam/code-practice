@@ -10,6 +10,7 @@ from todo_api.models.user import User
 from todo_api.schemas.lists.list_summary_response import ListSummaryResponse
 from todo_api.services.lists.exceptions import ListNotFoundError
 from todo_api.services.lists.permissions import list_visibility_filter
+from todo_api.services.soft_delete.task_is_live import task_is_live
 
 
 async def get_list_summary(
@@ -56,7 +57,10 @@ async def get_list_summary(
             ).label("overdue"),
         ).select_from(TaskList).outerjoin(
             Tasks,
-            Tasks.list_id == TaskList.id,
+            and_(
+                Tasks.list_id == TaskList.id,
+                task_is_live(),
+            ),
         ).where(
             TaskList.id == list_id,
             list_visibility_filter(current_user),

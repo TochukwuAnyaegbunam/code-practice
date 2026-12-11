@@ -11,6 +11,7 @@ from todo_api.models.task_attachment import TaskAttachment
 from todo_api.models.user import User
 from todo_api.schemas.tasks.attachments import AttachmentResponse
 from todo_api.services.activity import record_activity
+from todo_api.services.soft_delete.attachment_is_live import attachment_is_live
 from todo_api.services.tasks.list_helpers import require_task_list_editable
 from todo_api.services.tasks.permissions import (
     get_visible_task,
@@ -44,6 +45,7 @@ async def upload_attachment(
 
         count_query = select(func.count(TaskAttachment.id)).where(
             TaskAttachment.task_id == task_id,
+            attachment_is_live(),
         )
 
         count = await database.scalar(count_query)

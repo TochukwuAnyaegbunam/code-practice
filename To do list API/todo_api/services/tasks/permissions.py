@@ -1,4 +1,4 @@
-from sqlalchemy import and_, or_, select, true
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -8,12 +8,13 @@ from todo_api.models.teams import Team
 from todo_api.models.user import User
 from todo_api.services.tasks.exceptions import TaskNotFoundError,TaskPermissionError
 from todo_api.services.tasks.list_helpers import task_list_filter
+from todo_api.services.soft_delete.task_is_live import task_is_live
 
 def task_visibility_filter(
     current_user: User,
 ) -> ColumnElement[bool]:
     if current_user.is_admin:
-        return true()
+        return task_is_live()
 
     member_teams = select(TeamMembers.team_id).where(
         TeamMembers.user_id == current_user.id,
@@ -27,7 +28,7 @@ def task_visibility_filter(
         Tasks.team_id.in_(member_teams),
     )
 
-    return or_(
+    permitted = or_(
         and_(
             Tasks.list_id.is_(None),
             unlisted_scope,
@@ -38,18 +39,23 @@ def task_visibility_filter(
         ),
     )
 
+    return and_(
+        task_is_live(),
+        permitted,
+    )
+
 
 def task_management_filter(
     current_user: User,
 ) -> ColumnElement[bool]:
     if current_user.is_admin:
-        return true()
+        return task_is_live()
 
     managed_teams = select(Team.id).where(
         Team.creator_id == current_user.id,
     )
 
-    return or_(
+    permitted = or_(
         and_(
             Tasks.list_id.is_(None),
             or_(
@@ -64,6 +70,11 @@ def task_management_filter(
                 require_editing=True,
             ),
         ),
+    )
+
+    return and_(
+        task_is_live(),
+        permitted,
     )
 
 async def get_visible_task(

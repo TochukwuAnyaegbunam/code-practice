@@ -5,6 +5,7 @@ from todo_api.models.task import Tasks
 from todo_api.models.user import User
 from todo_api.schemas.tasks.task_reorder import TaskReorder
 from todo_api.services.activity import record_activity
+from todo_api.services.soft_delete.task_is_live import task_is_live
 from todo_api.services.tasks.exceptions import (
     TaskAssignmentConflictError,
     TaskNotFoundError,
@@ -50,6 +51,7 @@ async def reorder_task(
             ).where(
                 Tasks.list_id == task.list_id,
                 sibling_filter,
+                task_is_live(),
             ).order_by(
                 Tasks.position,
                 Tasks.id,
@@ -92,6 +94,7 @@ async def reorder_task(
                     Tasks.id == sibling_id,
                     Tasks.list_id == task.list_id,
                     sibling_filter,
+                    task_is_live(),
                 ).values(
                     position=position,
                     updated_at=Tasks.updated_at,

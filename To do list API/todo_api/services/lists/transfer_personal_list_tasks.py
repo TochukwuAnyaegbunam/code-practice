@@ -2,6 +2,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.models.task import Tasks
+from todo_api.services.soft_delete.task_is_live import task_is_live
 from todo_api.services.audit import record_audit
 from todo_api.services.activity import (
     record_task_activity_change,
@@ -24,7 +25,7 @@ async def transfer_personal_list_tasks(
     actor_id: int,
 ) -> None:
     result = await database.scalars(select(Tasks)
-        .where(Tasks.list_id == list_id).order_by(Tasks.id)
+        .where(Tasks.list_id == list_id, task_is_live()).order_by(Tasks.id)
         .execution_options(populate_existing=True)
     )
 
@@ -43,6 +44,7 @@ async def transfer_personal_list_tasks(
                 Tasks.team_id.is_(None),
                 Tasks.owner_id == old_owner_id,
                 Tasks.schedule_version == task.schedule_version,
+                task_is_live(),
             ).values(
                 owner_id=new_owner_id,
                 schedule_version=Tasks.schedule_version + 1,

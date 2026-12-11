@@ -1,4 +1,4 @@
-from sqlalchemy import and_, or_, select, true
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -7,6 +7,9 @@ from todo_api.models.task_list import TaskList
 from todo_api.models.team_members import TeamMembers
 from todo_api.models.teams import Team
 from todo_api.models.user import User
+from todo_api.services.soft_delete.invitation_destination_is_live import (
+    invitation_destination_is_live,
+)
 from todo_api.services.invitations.exceptions import (
     InvitationNotFoundError,
     InvitationPermissionError,
@@ -46,6 +49,7 @@ def invitation_recipient_filter(
     email = current_user.email.strip().lower()
 
     return and_(
+        invitation_destination_is_live(),
         Invitation.recipient_email == email,
         or_(
             Invitation.recipient_id.is_(None),
@@ -58,7 +62,7 @@ def invitation_management_filter(
     current_user: User,
 ) -> ColumnElement[bool]:
     if current_user.is_admin:
-        return true()
+        return invitation_destination_is_live()
 
     owned_team = (
         select(Team.id).join(
@@ -78,7 +82,10 @@ def invitation_management_filter(
         ).correlate(Invitation).exists()
     )
 
-    return or_(owned_team, owned_list)
+    return and_(
+        invitation_destination_is_live(),
+        or_(owned_team, owned_list),
+    )
 
 
 def invitation_visibility_filter(

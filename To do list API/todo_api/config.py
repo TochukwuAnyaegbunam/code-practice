@@ -8,6 +8,9 @@ class Settings(BaseSettings):
     database_url:str
     key:str
     access_token_expire_minutes:int=30
+    soft_delete_retention_days: int = Field(default=30, gt=0)
+    retention_purge_interval_seconds: int = Field(default=60, ge=1)
+    retention_purge_batch_size: int = Field(default=25, ge=1, le=100)
     smtp_host:str="smtp.gmail.com"
     smtp_port:int=587
     smtp_username:str

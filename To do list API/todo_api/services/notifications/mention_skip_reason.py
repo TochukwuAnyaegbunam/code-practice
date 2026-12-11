@@ -6,6 +6,7 @@ from todo_api.models.notification_delivery import NotificationDelivery
 from todo_api.models.task import Tasks
 from todo_api.models.task_comment import TaskComment
 from todo_api.models.user import User
+from todo_api.services.soft_delete.comment_is_live import comment_is_live
 
 async def mention_skip_reason(
     database: AsyncSession,
@@ -35,6 +36,7 @@ async def mention_skip_reason(
             TaskComment.task_id == task.id,
             TaskComment.author_id == actor_id,
             TaskComment.version >= version,
+            comment_is_live(),
         )
         .execution_options(populate_existing=True)
     )

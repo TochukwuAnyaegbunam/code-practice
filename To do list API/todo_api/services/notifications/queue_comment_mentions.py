@@ -1,8 +1,11 @@
 from datetime import datetime, timezone
+from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.models.notification_delivery import NotificationDelivery
+from todo_api.models.task_comment import TaskComment
+from todo_api.services.soft_delete.comment_is_live import comment_is_live
 from todo_api.services.notifications.event_keys import build_event_key
 
 from .mention_events import COMMENT_MENTION_EVENT
@@ -16,6 +19,17 @@ async def queue_comment_mentions(
     actor_id: int,
     recipient_ids: set[int],
 ) -> None:
+    live_comment = await database.scalar(
+        select(TaskComment.id).where(
+            TaskComment.id == comment_id,
+            TaskComment.task_id == task_id,
+            comment_is_live(),
+        )
+    )
+
+    if live_comment is None:
+        return
+
     now = int(datetime.now(timezone.utc).timestamp())
     rows = []
 

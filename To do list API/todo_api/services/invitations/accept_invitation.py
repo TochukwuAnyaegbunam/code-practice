@@ -1,3 +1,4 @@
+from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +11,8 @@ from todo_api.models.user import User
 from todo_api.schemas.invitations import InvitationResponse
 from todo_api.services.activity import record_activity
 from todo_api.services.audit import record_audit
+from todo_api.services.soft_delete.list_is_live import list_is_live
+from todo_api.services.soft_delete.team_is_live import team_is_live
 from todo_api.services.lists.exceptions import ListArchivedError
 from todo_api.services.transactions import commit_changes
 
@@ -37,9 +40,10 @@ async def accept_invitation(
         membership_change = None
 
         if invitation.team_id is not None:
-            team = await database.get(
-                Team,
-                invitation.team_id,
+            team = await database.scalar(
+                select(Team)
+                .where(Team.id == invitation.team_id, team_is_live())
+                .execution_options(populate_existing=True)
             )
 
             if team is None:
@@ -61,9 +65,10 @@ async def accept_invitation(
             if invitation.list_id is None:
                 raise InvitationNotFoundError()
 
-            task_list = await database.get(
-                TaskList,
-                invitation.list_id,
+            task_list = await database.scalar(
+                select(TaskList)
+                .where(TaskList.id == invitation.list_id, list_is_live())
+                .execution_options(populate_existing=True)
             )
 
             if task_list is None:

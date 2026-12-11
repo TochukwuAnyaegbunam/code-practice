@@ -6,6 +6,7 @@ from todo_api.models.teams import Team
 from todo_api.models.user import User
 from todo_api.schemas.teams.team_ownership_transfer import TeamOwnershipTransfer
 from todo_api.services.audit import record_audit
+from todo_api.services.soft_delete.team_is_live import team_is_live
 from todo_api.services.teams.exceptions import (
     TeamOwnerNotEligibleError,
     TeamOwnershipConflictError,
@@ -45,6 +46,7 @@ async def transfer_team_ownership(
         .where(
             Team.id == team_id,
             Team.creator_id == old_owner_id,
+            team_is_live(),
             eligible_owner.exists(),
         )
         .values(creator_id=new_owner_id)

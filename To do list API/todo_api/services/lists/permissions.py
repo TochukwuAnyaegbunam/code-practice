@@ -1,4 +1,4 @@
-from sqlalchemy import or_, select, true, and_
+from sqlalchemy import or_, select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -13,12 +13,14 @@ from todo_api.services.lists.exceptions import (
 from todo_api.services.teams.permissions import get_accessible_team
 from todo_api.enums.list_role import ListRole
 from todo_api.models.task_list_member import TaskListMember
+from todo_api.services.soft_delete.list_is_live import list_is_live
+
 
 def list_visibility_filter(
     current_user: User,
 ) -> ColumnElement[bool]:
     if current_user.is_admin:
-        return true()
+        return list_is_live()
 
     member_teams = select(TeamMembers.team_id).where(
         TeamMembers.user_id == current_user.id,
@@ -28,7 +30,7 @@ def list_visibility_filter(
         TaskListMember.user_id == current_user.id,
     )
 
-    return or_(
+    permitted = or_(
         and_(
             TaskList.team_id.is_(None),
             or_(
@@ -39,12 +41,17 @@ def list_visibility_filter(
         TaskList.team_id.in_(member_teams),
     )
 
+    return and_(
+        list_is_live(),
+        permitted,
+    )
+
 
 def list_management_filter(
     current_user: User,
 ) -> ColumnElement[bool]:
     if current_user.is_admin:
-        return true()
+        return list_is_live()
 
     return and_(
         TaskList.owner_id == current_user.id,
@@ -55,7 +62,7 @@ def list_editing_filter(
     current_user: User,
 ) -> ColumnElement[bool]:
     if current_user.is_admin:
-        return true()
+        return list_is_live()
 
     edited_lists = select(TaskListMember.list_id).where(
         TaskListMember.user_id == current_user.id,

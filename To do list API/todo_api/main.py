@@ -6,6 +6,15 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 #import from project files
+from todo_api.routers import trash
+from todo_api.services.trash.exceptions import (
+    TrashConflictError,
+    TrashNotFoundError,
+    TrashPermissionError,
+    TrashRetentionExpiredError,
+    TrashServiceError,
+)
+
 from todo_api.database import async_engine
 from todo_api.config import settings
 from todo_api.routers import users,tasks,teams,notifications,lists,labels
@@ -569,6 +578,26 @@ async def handle_audit_error(
 
 
 
+@tdlapp.exception_handler(TrashNotFoundError)
+@tdlapp.exception_handler(TrashPermissionError)
+@tdlapp.exception_handler(TrashConflictError)
+@tdlapp.exception_handler(TrashRetentionExpiredError)
+async def handle_trash_error(
+    request: Request,
+    exception: TrashServiceError,
+):
+    status_codes = {
+        TrashNotFoundError: 404,
+        TrashPermissionError: 403,
+        TrashConflictError: 409,
+        TrashRetentionExpiredError: 410,
+    }
+    return JSONResponse(
+        status_code=status_codes[type(exception)],
+        content={"detail": exception.message},
+    )
+
+
 tdlapp.include_router(notifications.router)
 tdlapp.include_router(users.router)
 tdlapp.include_router(tasks.router)
@@ -577,6 +606,7 @@ tdlapp.include_router(lists.router)
 tdlapp.include_router(labels.router)
 tdlapp.include_router(invitations.router)
 tdlapp.include_router(audit.router)
+tdlapp.include_router(trash.router)
 
 
 @tdlapp.get("/")

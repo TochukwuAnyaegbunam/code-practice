@@ -7,6 +7,7 @@ from todo_api.models.task_comment import TaskComment
 from todo_api.models.user import User
 from todo_api.schemas.tasks.comments import CommentResponse
 from todo_api.services.tasks.permissions import task_visibility_filter
+from todo_api.services.soft_delete.comment_is_live import comment_is_live
 
 from .exceptions import CommentNotFoundError
 
@@ -34,6 +35,7 @@ async def read_comment_responses(
         .join(User, User.id == TaskComment.author_id).where(
             Tasks.id == task_id,
             task_visibility_filter(current_user),
+            comment_is_live(),
         ).order_by(TaskComment.created_at, TaskComment.id)
         .limit(limit).offset(offset)
     )

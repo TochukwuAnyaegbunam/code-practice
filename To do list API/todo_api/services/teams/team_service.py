@@ -6,6 +6,7 @@ from todo_api.models.team_members import TeamMembers
 from todo_api.models.teams import Team
 from todo_api.models.user import User
 from todo_api.schemas.teams.team_create import TeamCreate
+from todo_api.services.soft_delete.team_is_live import team_is_live
 
 #This is the team creation service
 async def create_team(
@@ -43,7 +44,7 @@ async def list_teams(
     database: AsyncSession,
     current_user: User,
 ) -> list[Team]:
-    statement = select(Team)
+    statement = select(Team).where(team_is_live())
 
     if not current_user.is_admin:
         statement = statement.join(

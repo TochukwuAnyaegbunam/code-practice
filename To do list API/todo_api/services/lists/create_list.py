@@ -8,6 +8,7 @@ from todo_api.models.teams import Team
 from todo_api.models.user import User
 from todo_api.schemas.lists import CreateList
 from todo_api.services.activity import record_activity
+from todo_api.services.soft_delete.team_is_live import team_is_live
 from todo_api.services.lists.exceptions import ListConflictError
 from todo_api.services.lists.permissions import require_list_creation_permission
 from todo_api.services.transactions import commit_changes
@@ -53,6 +54,7 @@ async def create_list(
     if list_data.team_id is not None:
         allowed_team = select(Team.id).where(
             Team.id == list_data.team_id,
+            team_is_live(),
         )
 
         if current_user.is_admin:

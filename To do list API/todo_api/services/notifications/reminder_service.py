@@ -1,10 +1,12 @@
 from datetime import datetime, timezone
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.models.notification_delivery import NotificationDelivery
 from todo_api.models.task import Tasks
 from todo_api.models.task_list import TaskList
+from todo_api.services.soft_delete.list_is_live import list_is_live
+from todo_api.services.soft_delete.task_is_live import task_is_live
 from todo_api.services.notifications.event_keys import build_event_key
 from todo_api.enums.task_status import TaskStatus
 
@@ -42,14 +44,21 @@ async def sync_task_reminders(
 ) -> None:
     await cancel_task_reminders(database, task.id)
 
+    live_id = await database.scalar(
+        select(Tasks.id).where(Tasks.id == task.id, task_is_live())
+    )
+
+    if live_id is None:
+        return
+
     if task.Status==TaskStatus.RESOLVED.value:
         return
 
     if task.list_id is not None:
-        task_list = await database.get(
-            TaskList,
-            task.list_id,
-            populate_existing=True,
+        task_list = await database.scalar(
+            select(TaskList)
+            .where(TaskList.id == task.list_id, list_is_live())
+            .execution_options(populate_existing=True)
         )
 
         if task_list is None or task_list.archived_at is not None:

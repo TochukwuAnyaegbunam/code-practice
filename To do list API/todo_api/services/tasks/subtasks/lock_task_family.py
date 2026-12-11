@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from todo_api.models.task import Tasks
 from todo_api.models.user import User
+from todo_api.services.soft_delete.task_is_live import task_is_live
 from todo_api.services.tasks.exceptions import (
     TaskAssignmentConflictError,
     TaskHierarchyError,
@@ -96,6 +97,7 @@ async def lock_task_family(
         parent = await database.scalar(
             select(Tasks).where(
                 Tasks.id == task.parent_task_id,
+                task_is_live(),
             ).execution_options(populate_existing=True)
         )
 
@@ -116,6 +118,7 @@ async def lock_task_family(
             await database.scalars(
                 select(Tasks).where(
                     Tasks.parent_task_id == task.id,
+                    task_is_live(),
                 ).order_by(
                     Tasks.id,
                 ).execution_options(populate_existing=True)

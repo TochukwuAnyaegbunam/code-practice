@@ -5,6 +5,7 @@ from todo_api.models.task import Tasks
 from todo_api.models.task_attachment import TaskAttachment
 from todo_api.models.user import User
 from todo_api.services.tasks.permissions import task_visibility_filter
+from todo_api.services.soft_delete.attachment_is_live import attachment_is_live
 
 
 def visible_attachment_query(task_id: int, current_user: User) -> Select:
@@ -24,6 +25,7 @@ def visible_attachment_query(task_id: int, current_user: User) -> Select:
         .where(
             Tasks.id == task_id,
             task_visibility_filter(current_user),
+            attachment_is_live(),
             active_actor.exists(),
         )
         .execution_options(populate_existing=True)

@@ -9,6 +9,7 @@ from todo_api.models.label import Label
 from todo_api.models.team_members import TeamMembers
 from todo_api.models.teams import Team
 from todo_api.models.user import User
+from todo_api.services.soft_delete.team_is_live import team_is_live
 from todo_api.schemas.labels import LabelCreate
 from todo_api.services.labels.exceptions import LabelConflictError
 from todo_api.services.labels.label_actor_filter import label_actor_filter
@@ -53,6 +54,7 @@ async def create_label(
         if label_data.team_id is not None:
             allowed_team = select(Team.id).where(
                 Team.id == label_data.team_id,
+                team_is_live(),
             )
 
             if not current_user.is_admin:
